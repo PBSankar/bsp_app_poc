@@ -1,0 +1,108 @@
+version: 0.2
+
+phases:
+  install:
+    commands:
+      - echo "--- Deploy to Production (EKS) ---"
+      - curl -LO "https://dl.k8s.io/release/$(curl -Ls https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+      - chmod +x kubectl && mv kubectl /usr/local/bin/
+
+  pre_build:
+    commands:
+      - echo "Loading build environment ..."
+      - export $(cat build.env | xargs)
+      - echo "Deploying $IMAGE_URI to EKS cluster in production"
+      - |
+        EKS_CLUSTER=$(aws cloudformation describe-stacks --stack-name $EKS_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].Outputs[?OutputKey=='ClusterName'].OutputValue" \
+          --output text)
+        FLUENT_BIT_ROLE=$(aws cloudformation describe-stacks --stack-name $EKS_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].Outputs[?OutputKey=='FluentBitRoleArn'].OutputValue" \
+          --output text)
+        CW_AGENT_ROLE=$(aws cloudformation describe-stacks --stack-name $EKS_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].Outputs[?OutputKey=='CloudWatchAgentRoleArn'].OutputValue" \
+          --output text)
+        echo "EKS Cluster: $EKS_CLUSTER"
+        echo "Fluent Bit Role: $FLUENT_BIT_ROLE"
+        echo "CW Agent Role: $CW_AGENT_ROLE"
+        aws eks update-kubeconfig --name $EKS_CLUSTER --region $AWS_DEFAULT_REGION
+
+  build:
+    commands:
+      # ── 1. Install CloudWatch Container Insights (agent + Fluent Bit) ────────
+      - |
+        echo "Setting up CloudWatch Container Insights ..."
+        # Create amazon-cloudwatch namespace if not exists
+        kubectl create namespace amazon-cloudwatch 2>/dev/null || true
+
+        # Install CloudWatch Agent for Container Insights metrics
+        if ! kubectl get deployment cloudwatch-agent -n amazon-cloudwatch 2>/dev/null; then
+          echo "Installing CloudWatch Agent for Container Insights ..."
+          curl -sO https://raw.githubusercontent.com/aws-samples/amazon-cloudwatch-container-insights/latest/k8s-deployment-manifest-templates/deployment-mode/daemonSet/container-insights-monitoring/quickstart/cwagent-fluent-bit-quickstart.yaml
+
+          # Replace placeholders
+          sed -i "s/{{cluster_name}}/$EKS_CLUSTER/g" cwagent-fluent-bit-quickstart.yaml
+          sed -i "s/{{region_name}}/$AWS_DEFAULT_REGION/g" cwagent-fluent-bit-quickstart.yaml
+          sed -i "s/{{http_server_toggle}}/On/g" cwagent-fluent-bit-quickstart.yaml
+          sed -i "s/{{http_server_port}}/2020/g" cwagent-fluent-bit-quickstart.yaml
+          sed -i "s/{{read_from_head}}/Off/g" cwagent-fluent-bit-quickstart.yaml
+          sed -i "s/{{read_from_tail}}/On/g" cwagent-fluent-bit-quickstart.yaml
+
+          kubectl apply -f cwagent-fluent-bit-quickstart.yaml
+          echo "✓ CloudWatch Container Insights installed"
+        else
+          echo "✓ CloudWatch Container Insights already installed"
+        fi
+
+        # Annotate service accounts with IRSA roles
+        kubectl annotate serviceaccount cloudwatch-agent -n amazon-cloudwatch \
+          eks.amazonaws.com/role-arn=$CW_AGENT_ROLE --overwrite 2>/dev/null || true
+        kubectl annotate serviceaccount fluent-bit -n amazon-cloudwatch \
+          eks.amazonaws.com/role-arn=$FLUENT_BIT_ROLE --overwrite 2>/dev/null || true
+
+      # ── 2. Deploy application ───────────────────────────────────────────────
+      - |
+        echo "Applying Kubernetes manifests ..."
+        export APP_NAME=$APP_NAME
+        export IMAGE_URI=$IMAGE_URI
+        export IMAGE_TAG=$IMAGE_TAG
+        envsubst < PoC_codecommit/k8s/deployment.yaml | kubectl apply -f -
+
+  post_build:
+    commands:
+      - echo "Waiting for rollout to complete ..."
+      - |
+        kubectl rollout status deployment/$APP_NAME --timeout=300s
+        echo "✓ Production deployment complete"
+        echo ""
+        echo "=== Deployment Status ==="
+        kubectl get deployment $APP_NAME -o wide
+        echo ""
+        echo "=== Service ==="
+        kubectl get svc ${APP_NAME}-svc
+        echo ""
+        echo "=== Production URL ==="
+        echo "Waiting for LoadBalancer to be assigned..."
+        for i in $(seq 1 30); do
+          PROD_URL=$(kubectl get svc ${APP_NAME}-svc -o jsonpath='{.status.loadBalancer.ingress[0].hostname}' 2>/dev/null)
+          if [ -n "$PROD_URL" ]; then
+            echo "✓ Production URL: http://$PROD_URL"
+            break
+          fi
+          sleep 10
+        done
+        if [ -z "$PROD_URL" ]; then
+          echo "(LoadBalancer not yet ready — check: kubectl get svc ${APP_NAME}-svc)"
+        fi
+        echo ""
+        echo "=== Container Insights Status ==="
+        kubectl get pods -n amazon-cloudwatch 2>/dev/null || echo "(Container Insights not installed yet)"
+        echo ""
+        echo "=== CloudWatch Log Groups ==="
+        echo "  Control Plane : /aws/eks/$EKS_CLUSTER/cluster"
+        echo "  App Logs      : /eks/$EKS_CLUSTER/app"
+        echo "  Host Logs     : /eks/$EKS_CLUSTER/host"
+        echo "  Dataplane     : /eks/$EKS_CLUSTER/dataplane"

@@ -1,0 +1,73 @@
+version: 0.2
+
+phases:
+  install:
+    commands:
+      - echo "--- Validate Stage ---"
+      - pip3 install cfn-lint
+
+  build:
+    commands:
+      - |
+        VALIDATE_FAILED=0
+        TEMPLATES="
+          stacks/cfn-templates/vpc/vpc.yaml
+          stacks/cfn-templates/ec2/ec2_simple.yaml
+          stacks/cfn-templates/ecs/ecs.yaml
+          stacks/cfn-templates/cloudwatch/cloudwatch.yaml
+          stacks/cfn-templates/alb/alb.yaml
+          stacks/cfn-templates/ecr/ecr.yaml
+          stacks/cfn-templates/eks/eks.yaml
+          stacks/cfn-templates/secrets-manager/secrets-manager.yaml
+        "
+
+        # ── 1. CloudFormation validate-template ────────────────────────────────
+        echo "=== CloudFormation Syntax Validation ==="
+        for template in $TEMPLATES; do
+          echo "--- validate-template: $template ---"
+          aws cloudformation validate-template \
+            --template-body file://$template \
+            --region $AWS_DEFAULT_REGION 2>&1
+          if [ $? -ne 0 ]; then
+            echo "✗ validate-template FAILED: $template"
+            VALIDATE_FAILED=1
+          else
+            echo "✓ validate-template passed: $template"
+          fi
+        done
+
+        # ── 2. cfn-lint ────────────────────────────────────────────────────────
+        echo ""
+        echo "=== cfn-lint Best Practice & Schema Lint ==="
+        ERR_PREFIX="E"
+        WARN_PREFIX="W"
+        for template in $TEMPLATES; do
+          echo "--- cfn-lint: $template ---"
+          LINT_OUT=$(cfn-lint $template --format parseable 2>&1) || true
+          echo "$LINT_OUT"
+          ERROR_COUNT=$(echo "$LINT_OUT" | grep -c "^$ERR_PREFIX" || true)
+          WARN_COUNT=$(echo "$LINT_OUT"  | grep -c "^$WARN_PREFIX" || true)
+          if [ "$ERROR_COUNT" -gt "0" ]; then
+            echo "✗ cfn-lint: $ERROR_COUNT ERROR(s) in $template"
+            VALIDATE_FAILED=1
+          else
+            echo "✓ cfn-lint passed: $template (warnings: $WARN_COUNT)"
+          fi
+        done
+
+        # ── Summary ────────────────────────────────────────────────────────────
+        echo ""
+        echo "========================================"
+        echo "=== Validation Summary ==="
+        echo "========================================"
+        if [ "$VALIDATE_FAILED" -eq "1" ]; then
+          echo "✗ Validation FAILED - fix errors before proceeding to scan"
+          exit 1
+        else
+          echo "✓ All templates passed validate-template and cfn-lint"
+        fi
+
+artifacts:
+  files:
+    - '**/*'
+  name: ValidatedArtifact

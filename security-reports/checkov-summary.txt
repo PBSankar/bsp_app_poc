@@ -1,0 +1,854 @@
+
+       _               _
+   ___| |__   ___  ___| | _______   __
+  / __| '_ \ / _ \/ __| |/ / _ \ \ / /
+ | (__| | | |  __/ (__|   < (_) \ V /
+  \___|_| |_|\___|\___|_|\_\___/ \_/
+
+By Prisma Cloud | version: 3.2.513 
+
+cloudformation scan results:
+
+Passed checks: 13, Failed checks: 0, Skipped checks: 0
+
+Check: CKV_AWS_33: "Ensure KMS key policy does not contain wildcard (*) principal"
+	PASSED for resource: AWS::KMS::Key.FlowLogsKMSKey
+	File: /stacks/cfn-templates/vpc/vpc.yaml:317-345
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-kms-key-policy-does-not-contain-wildcard-principal
+Check: CKV_AWS_7: "Ensure rotation for customer created CMKs is enabled"
+	PASSED for resource: AWS::KMS::Key.FlowLogsKMSKey
+	File: /stacks/cfn-templates/vpc/vpc.yaml:317-345
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-logging-policies/logging-8
+Check: CKV_AWS_158: "Ensure that CloudWatch Log Group is encrypted by KMS"
+	PASSED for resource: AWS::Logs::LogGroup.FlowLogGroup
+	File: /stacks/cfn-templates/vpc/vpc.yaml:347-352
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-general-policies/ensure-that-cloudwatch-log-group-is-encrypted-by-kms
+Check: CKV_AWS_66: "Ensure that CloudWatch Log Group specifies retention days"
+	PASSED for resource: AWS::Logs::LogGroup.FlowLogGroup
+	File: /stacks/cfn-templates/vpc/vpc.yaml:347-352
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-logging-policies/logging-13
+Check: CKV_AWS_110: "Ensure IAM policies does not allow privilege escalation"
+	PASSED for resource: AWS::IAM::Role.FlowLogRole
+	File: /stacks/cfn-templates/vpc/vpc.yaml:354-375
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-does-not-allow-privilege-escalation
+Check: CKV_AWS_62: "Ensure no IAM policies that allow full "*-*" administrative privileges are not created"
+	PASSED for resource: AWS::IAM::Role.FlowLogRole
+	File: /stacks/cfn-templates/vpc/vpc.yaml:354-375
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/bc-aws-iam-45
+Check: CKV_AWS_109: "Ensure IAM policies does not allow permissions management without constraints"
+	PASSED for resource: AWS::IAM::Role.FlowLogRole
+	File: /stacks/cfn-templates/vpc/vpc.yaml:354-375
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-do-not-allow-permissions-management-resource-exposure-without-constraint
+Check: CKV_AWS_111: "Ensure IAM policies does not allow write access without constraints"
+	PASSED for resource: AWS::IAM::Role.FlowLogRole
+	File: /stacks/cfn-templates/vpc/vpc.yaml:354-375
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-do-not-allow-write-access-without-constraint
+Check: CKV_AWS_61: "Ensure AWS IAM policy does not allow assume role permission across all services"
+	PASSED for resource: AWS::IAM::Role.FlowLogRole
+	File: /stacks/cfn-templates/vpc/vpc.yaml:354-375
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/bc-aws-iam-45
+Check: CKV_AWS_107: "Ensure IAM policies does not allow credentials exposure"
+	PASSED for resource: AWS::IAM::Role.FlowLogRole
+	File: /stacks/cfn-templates/vpc/vpc.yaml:354-375
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-do-not-allow-credentials-exposure
+Check: CKV_AWS_63: "Ensure no IAM policies documents allow "*" as a statement's actions"
+	PASSED for resource: AWS::IAM::Role.FlowLogRole
+	File: /stacks/cfn-templates/vpc/vpc.yaml:354-375
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/iam-48
+Check: CKV_AWS_108: "Ensure IAM policies does not allow data exfiltration"
+	PASSED for resource: AWS::IAM::Role.FlowLogRole
+	File: /stacks/cfn-templates/vpc/vpc.yaml:354-375
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-do-not-allow-data-exfiltration
+Check: CKV_AWS_60: "Ensure IAM role allows only specific services or principals to assume it"
+	PASSED for resource: AWS::IAM::Role.FlowLogRole
+	File: /stacks/cfn-templates/vpc/vpc.yaml:354-375
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/bc-aws-iam-44
+
+
+       _               _
+   ___| |__   ___  ___| | _______   __
+  / __| '_ \ / _ \/ __| |/ / _ \ \ / /
+ | (__| | | |  __/ (__|   < (_) \ V /
+  \___|_| |_|\___|\___|_|\_\___/ \_/
+
+By Prisma Cloud | version: 3.2.513 
+
+cloudformation scan results:
+
+Passed checks: 18, Failed checks: 1, Skipped checks: 0
+
+Check: CKV_AWS_33: "Ensure KMS key policy does not contain wildcard (*) principal"
+	PASSED for resource: AWS::KMS::Key.EC2LogsKMSKey
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:53-81
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-kms-key-policy-does-not-contain-wildcard-principal
+Check: CKV_AWS_7: "Ensure rotation for customer created CMKs is enabled"
+	PASSED for resource: AWS::KMS::Key.EC2LogsKMSKey
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:53-81
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-logging-policies/logging-8
+Check: CKV_AWS_158: "Ensure that CloudWatch Log Group is encrypted by KMS"
+	PASSED for resource: AWS::Logs::LogGroup.EC2LogGroup
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:83-88
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-general-policies/ensure-that-cloudwatch-log-group-is-encrypted-by-kms
+Check: CKV_AWS_66: "Ensure that CloudWatch Log Group specifies retention days"
+	PASSED for resource: AWS::Logs::LogGroup.EC2LogGroup
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:83-88
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-logging-policies/logging-13
+Check: CKV_AWS_110: "Ensure IAM policies does not allow privilege escalation"
+	PASSED for resource: AWS::IAM::Role.InstanceRole
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:91-120
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-does-not-allow-privilege-escalation
+Check: CKV_AWS_62: "Ensure no IAM policies that allow full "*-*" administrative privileges are not created"
+	PASSED for resource: AWS::IAM::Role.InstanceRole
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:91-120
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/bc-aws-iam-45
+Check: CKV_AWS_109: "Ensure IAM policies does not allow permissions management without constraints"
+	PASSED for resource: AWS::IAM::Role.InstanceRole
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:91-120
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-do-not-allow-permissions-management-resource-exposure-without-constraint
+Check: CKV_AWS_111: "Ensure IAM policies does not allow write access without constraints"
+	PASSED for resource: AWS::IAM::Role.InstanceRole
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:91-120
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-do-not-allow-write-access-without-constraint
+Check: CKV_AWS_61: "Ensure AWS IAM policy does not allow assume role permission across all services"
+	PASSED for resource: AWS::IAM::Role.InstanceRole
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:91-120
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/bc-aws-iam-45
+Check: CKV_AWS_107: "Ensure IAM policies does not allow credentials exposure"
+	PASSED for resource: AWS::IAM::Role.InstanceRole
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:91-120
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-do-not-allow-credentials-exposure
+Check: CKV_AWS_63: "Ensure no IAM policies documents allow "*" as a statement's actions"
+	PASSED for resource: AWS::IAM::Role.InstanceRole
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:91-120
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/iam-48
+Check: CKV_AWS_108: "Ensure IAM policies does not allow data exfiltration"
+	PASSED for resource: AWS::IAM::Role.InstanceRole
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:91-120
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-do-not-allow-data-exfiltration
+Check: CKV_AWS_60: "Ensure IAM role allows only specific services or principals to assume it"
+	PASSED for resource: AWS::IAM::Role.InstanceRole
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:91-120
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/bc-aws-iam-44
+Check: CKV_AWS_25: "Ensure no security groups allow ingress from 0.0.0.0:0 to port 3389"
+	PASSED for resource: AWS::EC2::SecurityGroup.InstanceSecurityGroup
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:130-162
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/networking-2
+Check: CKV_AWS_260: "Ensure no security groups allow ingress from 0.0.0.0:0 to port 80"
+	PASSED for resource: AWS::EC2::SecurityGroup.InstanceSecurityGroup
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:130-162
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/ensure-aws-security-groups-do-not-allow-ingress-from-00000-to-port-80
+Check: CKV_AWS_24: "Ensure no security groups allow ingress from 0.0.0.0:0 to port 22"
+	PASSED for resource: AWS::EC2::SecurityGroup.InstanceSecurityGroup
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:130-162
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/networking-1-port-security
+Check: CKV_AWS_23: "Ensure every security groups rule has a description"
+	PASSED for resource: AWS::EC2::SecurityGroup.InstanceSecurityGroup
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:130-162
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/networking-31
+Check: CKV_AWS_88: "EC2 instance should not have public IP."
+	PASSED for resource: AWS::EC2::LaunchTemplate.LaunchTemplate
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:165-224
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/public-policies/public-12
+Check: CKV_AWS_79: "Ensure Instance Metadata Service Version 1 is not enabled"
+	FAILED for resource: AWS::EC2::LaunchTemplate.LaunchTemplate
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:165-224
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-general-policies/bc-aws-general-31
+
+		Code lines for this resource are too many. Please use IDE of your choice to review the file.
+
+
+       _               _
+   ___| |__   ___  ___| | _______   __
+  / __| '_ \ / _ \/ __| |/ / _ \ \ / /
+ | (__| | | |  __/ (__|   < (_) \ V /
+  \___|_| |_|\___|\___|_|\_\___/ \_/
+
+By Prisma Cloud | version: 3.2.513 
+
+cloudformation scan results:
+
+Passed checks: 19, Failed checks: 0, Skipped checks: 0
+
+Check: CKV_AWS_33: "Ensure KMS key policy does not contain wildcard (*) principal"
+	PASSED for resource: AWS::KMS::Key.EC2LogsKMSKey
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:53-81
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-kms-key-policy-does-not-contain-wildcard-principal
+Check: CKV_AWS_7: "Ensure rotation for customer created CMKs is enabled"
+	PASSED for resource: AWS::KMS::Key.EC2LogsKMSKey
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:53-81
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-logging-policies/logging-8
+Check: CKV_AWS_158: "Ensure that CloudWatch Log Group is encrypted by KMS"
+	PASSED for resource: AWS::Logs::LogGroup.EC2LogGroup
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:83-88
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-general-policies/ensure-that-cloudwatch-log-group-is-encrypted-by-kms
+Check: CKV_AWS_66: "Ensure that CloudWatch Log Group specifies retention days"
+	PASSED for resource: AWS::Logs::LogGroup.EC2LogGroup
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:83-88
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-logging-policies/logging-13
+Check: CKV_AWS_110: "Ensure IAM policies does not allow privilege escalation"
+	PASSED for resource: AWS::IAM::Role.InstanceRole
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:91-120
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-does-not-allow-privilege-escalation
+Check: CKV_AWS_62: "Ensure no IAM policies that allow full "*-*" administrative privileges are not created"
+	PASSED for resource: AWS::IAM::Role.InstanceRole
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:91-120
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/bc-aws-iam-45
+Check: CKV_AWS_109: "Ensure IAM policies does not allow permissions management without constraints"
+	PASSED for resource: AWS::IAM::Role.InstanceRole
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:91-120
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-do-not-allow-permissions-management-resource-exposure-without-constraint
+Check: CKV_AWS_111: "Ensure IAM policies does not allow write access without constraints"
+	PASSED for resource: AWS::IAM::Role.InstanceRole
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:91-120
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-do-not-allow-write-access-without-constraint
+Check: CKV_AWS_61: "Ensure AWS IAM policy does not allow assume role permission across all services"
+	PASSED for resource: AWS::IAM::Role.InstanceRole
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:91-120
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/bc-aws-iam-45
+Check: CKV_AWS_107: "Ensure IAM policies does not allow credentials exposure"
+	PASSED for resource: AWS::IAM::Role.InstanceRole
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:91-120
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-do-not-allow-credentials-exposure
+Check: CKV_AWS_63: "Ensure no IAM policies documents allow "*" as a statement's actions"
+	PASSED for resource: AWS::IAM::Role.InstanceRole
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:91-120
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/iam-48
+Check: CKV_AWS_108: "Ensure IAM policies does not allow data exfiltration"
+	PASSED for resource: AWS::IAM::Role.InstanceRole
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:91-120
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-do-not-allow-data-exfiltration
+Check: CKV_AWS_60: "Ensure IAM role allows only specific services or principals to assume it"
+	PASSED for resource: AWS::IAM::Role.InstanceRole
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:91-120
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/bc-aws-iam-44
+Check: CKV_AWS_25: "Ensure no security groups allow ingress from 0.0.0.0:0 to port 3389"
+	PASSED for resource: AWS::EC2::SecurityGroup.InstanceSecurityGroup
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:130-162
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/networking-2
+Check: CKV_AWS_260: "Ensure no security groups allow ingress from 0.0.0.0:0 to port 80"
+	PASSED for resource: AWS::EC2::SecurityGroup.InstanceSecurityGroup
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:130-162
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/ensure-aws-security-groups-do-not-allow-ingress-from-00000-to-port-80
+Check: CKV_AWS_24: "Ensure no security groups allow ingress from 0.0.0.0:0 to port 22"
+	PASSED for resource: AWS::EC2::SecurityGroup.InstanceSecurityGroup
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:130-162
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/networking-1-port-security
+Check: CKV_AWS_23: "Ensure every security groups rule has a description"
+	PASSED for resource: AWS::EC2::SecurityGroup.InstanceSecurityGroup
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:130-162
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/networking-31
+Check: CKV_AWS_88: "EC2 instance should not have public IP."
+	PASSED for resource: AWS::EC2::LaunchTemplate.LaunchTemplate
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:165-228
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/public-policies/public-12
+Check: CKV_AWS_79: "Ensure Instance Metadata Service Version 1 is not enabled"
+	PASSED for resource: AWS::EC2::LaunchTemplate.LaunchTemplate
+	File: /stacks/cfn-templates/ec2/ec2_simple.yaml:165-228
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-general-policies/bc-aws-general-31
+
+
+       _               _
+   ___| |__   ___  ___| | _______   __
+  / __| '_ \ / _ \/ __| |/ / _ \ \ / /
+ | (__| | | |  __/ (__|   < (_) \ V /
+  \___|_| |_|\___|\___|_|\_\___/ \_/
+
+By Prisma Cloud | version: 3.2.513 
+
+cloudformation scan results:
+
+Passed checks: 24, Failed checks: 0, Skipped checks: 0
+
+Check: CKV_AWS_65: "Ensure container insights are enabled on ECS cluster"
+	PASSED for resource: AWS::ECS::Cluster.ECSCluster
+	File: /stacks/cfn-templates/ecs/ecs.yaml:57-78
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-logging-policies/bc-aws-logging-11
+Check: CKV_AWS_110: "Ensure IAM policies does not allow privilege escalation"
+	PASSED for resource: AWS::IAM::Role.TaskExecutionRole
+	File: /stacks/cfn-templates/ecs/ecs.yaml:80-96
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-does-not-allow-privilege-escalation
+Check: CKV_AWS_109: "Ensure IAM policies does not allow permissions management without constraints"
+	PASSED for resource: AWS::IAM::Role.TaskExecutionRole
+	File: /stacks/cfn-templates/ecs/ecs.yaml:80-96
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-do-not-allow-permissions-management-resource-exposure-without-constraint
+Check: CKV_AWS_111: "Ensure IAM policies does not allow write access without constraints"
+	PASSED for resource: AWS::IAM::Role.TaskExecutionRole
+	File: /stacks/cfn-templates/ecs/ecs.yaml:80-96
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-do-not-allow-write-access-without-constraint
+Check: CKV_AWS_61: "Ensure AWS IAM policy does not allow assume role permission across all services"
+	PASSED for resource: AWS::IAM::Role.TaskExecutionRole
+	File: /stacks/cfn-templates/ecs/ecs.yaml:80-96
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/bc-aws-iam-45
+Check: CKV_AWS_107: "Ensure IAM policies does not allow credentials exposure"
+	PASSED for resource: AWS::IAM::Role.TaskExecutionRole
+	File: /stacks/cfn-templates/ecs/ecs.yaml:80-96
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-do-not-allow-credentials-exposure
+Check: CKV_AWS_108: "Ensure IAM policies does not allow data exfiltration"
+	PASSED for resource: AWS::IAM::Role.TaskExecutionRole
+	File: /stacks/cfn-templates/ecs/ecs.yaml:80-96
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-do-not-allow-data-exfiltration
+Check: CKV_AWS_60: "Ensure IAM role allows only specific services or principals to assume it"
+	PASSED for resource: AWS::IAM::Role.TaskExecutionRole
+	File: /stacks/cfn-templates/ecs/ecs.yaml:80-96
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/bc-aws-iam-44
+Check: CKV_AWS_110: "Ensure IAM policies does not allow privilege escalation"
+	PASSED for resource: AWS::IAM::Role.TaskRole
+	File: /stacks/cfn-templates/ecs/ecs.yaml:98-112
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-does-not-allow-privilege-escalation
+Check: CKV_AWS_109: "Ensure IAM policies does not allow permissions management without constraints"
+	PASSED for resource: AWS::IAM::Role.TaskRole
+	File: /stacks/cfn-templates/ecs/ecs.yaml:98-112
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-do-not-allow-permissions-management-resource-exposure-without-constraint
+Check: CKV_AWS_111: "Ensure IAM policies does not allow write access without constraints"
+	PASSED for resource: AWS::IAM::Role.TaskRole
+	File: /stacks/cfn-templates/ecs/ecs.yaml:98-112
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-do-not-allow-write-access-without-constraint
+Check: CKV_AWS_61: "Ensure AWS IAM policy does not allow assume role permission across all services"
+	PASSED for resource: AWS::IAM::Role.TaskRole
+	File: /stacks/cfn-templates/ecs/ecs.yaml:98-112
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/bc-aws-iam-45
+Check: CKV_AWS_107: "Ensure IAM policies does not allow credentials exposure"
+	PASSED for resource: AWS::IAM::Role.TaskRole
+	File: /stacks/cfn-templates/ecs/ecs.yaml:98-112
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-do-not-allow-credentials-exposure
+Check: CKV_AWS_108: "Ensure IAM policies does not allow data exfiltration"
+	PASSED for resource: AWS::IAM::Role.TaskRole
+	File: /stacks/cfn-templates/ecs/ecs.yaml:98-112
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-do-not-allow-data-exfiltration
+Check: CKV_AWS_60: "Ensure IAM role allows only specific services or principals to assume it"
+	PASSED for resource: AWS::IAM::Role.TaskRole
+	File: /stacks/cfn-templates/ecs/ecs.yaml:98-112
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/bc-aws-iam-44
+Check: CKV_AWS_25: "Ensure no security groups allow ingress from 0.0.0.0:0 to port 3389"
+	PASSED for resource: AWS::EC2::SecurityGroup.TaskSecurityGroup
+	File: /stacks/cfn-templates/ecs/ecs.yaml:114-148
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/networking-2
+Check: CKV_AWS_260: "Ensure no security groups allow ingress from 0.0.0.0:0 to port 80"
+	PASSED for resource: AWS::EC2::SecurityGroup.TaskSecurityGroup
+	File: /stacks/cfn-templates/ecs/ecs.yaml:114-148
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/ensure-aws-security-groups-do-not-allow-ingress-from-00000-to-port-80
+Check: CKV_AWS_24: "Ensure no security groups allow ingress from 0.0.0.0:0 to port 22"
+	PASSED for resource: AWS::EC2::SecurityGroup.TaskSecurityGroup
+	File: /stacks/cfn-templates/ecs/ecs.yaml:114-148
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/networking-1-port-security
+Check: CKV_AWS_23: "Ensure every security groups rule has a description"
+	PASSED for resource: AWS::EC2::SecurityGroup.TaskSecurityGroup
+	File: /stacks/cfn-templates/ecs/ecs.yaml:114-148
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/networking-31
+Check: CKV_AWS_158: "Ensure that CloudWatch Log Group is encrypted by KMS"
+	PASSED for resource: AWS::Logs::LogGroup.LogGroup
+	File: /stacks/cfn-templates/ecs/ecs.yaml:150-155
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-general-policies/ensure-that-cloudwatch-log-group-is-encrypted-by-kms
+Check: CKV_AWS_66: "Ensure that CloudWatch Log Group specifies retention days"
+	PASSED for resource: AWS::Logs::LogGroup.LogGroup
+	File: /stacks/cfn-templates/ecs/ecs.yaml:150-155
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-logging-policies/logging-13
+Check: CKV_AWS_33: "Ensure KMS key policy does not contain wildcard (*) principal"
+	PASSED for resource: AWS::KMS::Key.ECSLogsKMSKey
+	File: /stacks/cfn-templates/ecs/ecs.yaml:157-185
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-kms-key-policy-does-not-contain-wildcard-principal
+Check: CKV_AWS_7: "Ensure rotation for customer created CMKs is enabled"
+	PASSED for resource: AWS::KMS::Key.ECSLogsKMSKey
+	File: /stacks/cfn-templates/ecs/ecs.yaml:157-185
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-logging-policies/logging-8
+Check: CKV_AWS_97: "Ensure Encryption in transit is enabled for EFS volumes in ECS Task definitions"
+	PASSED for resource: AWS::ECS::TaskDefinition.TaskDefinition
+	File: /stacks/cfn-templates/ecs/ecs.yaml:221-251
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-general-policies/bc-aws-general-39
+
+
+       _               _
+   ___| |__   ___  ___| | _______   __
+  / __| '_ \ / _ \/ __| |/ / _ \ \ / /
+ | (__| | | |  __/ (__|   < (_) \ V /
+  \___|_| |_|\___|\___|_|\_\___/ \_/
+
+By Prisma Cloud | version: 3.2.513 
+
+cloudformation scan results:
+
+Passed checks: 2, Failed checks: 2, Skipped checks: 0
+
+Check: CKV_AWS_163: "Ensure ECR image scanning on push is enabled"
+	PASSED for resource: AWS::ECR::Repository.ECRRepository
+	File: /stacks/cfn-templates/ecr/ecr.yaml:28-56
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-general-policies/general-8
+Check: CKV_AWS_32: "Ensure ECR policy is not set to public"
+	PASSED for resource: AWS::ECR::Repository.ECRRepository
+	File: /stacks/cfn-templates/ecr/ecr.yaml:28-56
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/public-policies/public-1-ecr-repositories-not-public
+Check: CKV_AWS_51: "Ensure ECR Image Tags are immutable"
+	FAILED for resource: AWS::ECR::Repository.ECRRepository
+	File: /stacks/cfn-templates/ecr/ecr.yaml:28-56
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-general-policies/bc-aws-general-24
+
+		28 |   ECRRepository:
+		29 |     Type: AWS::ECR::Repository
+		30 |     Properties:
+		31 |       ImageScanningConfiguration:
+		32 |         ScanOnPush: true
+		33 |       ImageTagMutability: MUTABLE
+		34 |       EncryptionConfiguration:
+		35 |         EncryptionType: AES256
+		36 |       LifecyclePolicy:
+		37 |         LifecyclePolicyText: !Sub |
+		38 |           {
+		39 |             "rules": [
+		40 |               {
+		41 |                 "rulePriority": 1,
+		42 |                 "description": "Keep last ${ImageRetentionCount} images",
+		43 |                 "selection": {
+		44 |                   "tagStatus": "any",
+		45 |                   "countType": "imageCountMoreThan",
+		46 |                   "countNumber": ${ImageRetentionCount}
+		47 |                 },
+		48 |                 "action": { "type": "expire" }
+		49 |               }
+		50 |             ]
+		51 |           }
+		52 |       Tags:
+		53 |         - Key: Name
+		54 |           Value: !Sub '${ProjectName}-${AppName}-${Environment}'
+		55 |         - Key: Environment
+		56 |           Value: !Ref Environment
+
+Check: CKV_AWS_136: "Ensure that ECR repositories are encrypted using KMS"
+	FAILED for resource: AWS::ECR::Repository.ECRRepository
+	File: /stacks/cfn-templates/ecr/ecr.yaml:28-56
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-general-policies/ensure-that-ecr-repositories-are-encrypted
+
+		28 |   ECRRepository:
+		29 |     Type: AWS::ECR::Repository
+		30 |     Properties:
+		31 |       ImageScanningConfiguration:
+		32 |         ScanOnPush: true
+		33 |       ImageTagMutability: MUTABLE
+		34 |       EncryptionConfiguration:
+		35 |         EncryptionType: AES256
+		36 |       LifecyclePolicy:
+		37 |         LifecyclePolicyText: !Sub |
+		38 |           {
+		39 |             "rules": [
+		40 |               {
+		41 |                 "rulePriority": 1,
+		42 |                 "description": "Keep last ${ImageRetentionCount} images",
+		43 |                 "selection": {
+		44 |                   "tagStatus": "any",
+		45 |                   "countType": "imageCountMoreThan",
+		46 |                   "countNumber": ${ImageRetentionCount}
+		47 |                 },
+		48 |                 "action": { "type": "expire" }
+		49 |               }
+		50 |             ]
+		51 |           }
+		52 |       Tags:
+		53 |         - Key: Name
+		54 |           Value: !Sub '${ProjectName}-${AppName}-${Environment}'
+		55 |         - Key: Environment
+		56 |           Value: !Ref Environment
+
+
+
+       _               _
+   ___| |__   ___  ___| | _______   __
+  / __| '_ \ / _ \/ __| |/ / _ \ \ / /
+ | (__| | | |  __/ (__|   < (_) \ V /
+  \___|_| |_|\___|\___|_|\_\___/ \_/
+
+By Prisma Cloud | version: 3.2.513 
+
+cloudformation scan results:
+
+Passed checks: 5, Failed checks: 3, Skipped checks: 0
+
+Check: CKV_AWS_25: "Ensure no security groups allow ingress from 0.0.0.0:0 to port 3389"
+	PASSED for resource: AWS::EC2::SecurityGroup.ALBSecurityGroup
+	File: /stacks/cfn-templates/alb/alb.yaml:27-54
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/networking-2
+Check: CKV_AWS_24: "Ensure no security groups allow ingress from 0.0.0.0:0 to port 22"
+	PASSED for resource: AWS::EC2::SecurityGroup.ALBSecurityGroup
+	File: /stacks/cfn-templates/alb/alb.yaml:27-54
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/networking-1-port-security
+Check: CKV_AWS_23: "Ensure every security groups rule has a description"
+	PASSED for resource: AWS::EC2::SecurityGroup.ALBSecurityGroup
+	File: /stacks/cfn-templates/alb/alb.yaml:27-54
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/networking-31
+Check: CKV_AWS_103: "Ensure that Load Balancer Listener is using at least TLS v1.2"
+	PASSED for resource: AWS::ElasticLoadBalancingV2::Listener.HTTPListener
+	File: /stacks/cfn-templates/alb/alb.yaml:104-115
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-general-policies/bc-aws-general-43
+Check: CKV_AWS_2: "Ensure ALB protocol is HTTPS"
+	PASSED for resource: AWS::ElasticLoadBalancingV2::Listener.HTTPListener
+	File: /stacks/cfn-templates/alb/alb.yaml:104-115
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/networking-29
+Check: CKV_AWS_260: "Ensure no security groups allow ingress from 0.0.0.0:0 to port 80"
+	FAILED for resource: AWS::EC2::SecurityGroup.ALBSecurityGroup
+	File: /stacks/cfn-templates/alb/alb.yaml:27-54
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/ensure-aws-security-groups-do-not-allow-ingress-from-00000-to-port-80
+
+		27 |   ALBSecurityGroup:
+		28 |     Type: AWS::EC2::SecurityGroup
+		29 |     Properties:
+		30 |       GroupDescription: Allow HTTP inbound to ALB
+		31 |       VpcId:
+		32 |         Fn::ImportValue: !Sub '${VPCStackName}-VPCId'
+		33 |       SecurityGroupIngress:
+		34 |         - IpProtocol: tcp
+		35 |           FromPort: 80
+		36 |           ToPort: 80
+		37 |           CidrIp: 0.0.0.0/0
+		38 |           Description: Allow HTTP inbound from internet
+		39 |         - IpProtocol: tcp
+		40 |           FromPort: 443
+		41 |           ToPort: 443
+		42 |           CidrIp: 0.0.0.0/0
+		43 |           Description: Allow HTTPS inbound from internet
+		44 |       SecurityGroupEgress:
+		45 |         - IpProtocol: tcp
+		46 |           FromPort: !Ref ContainerPort
+		47 |           ToPort: !Ref ContainerPort
+		48 |           CidrIp: 10.0.0.0/16
+		49 |           Description: Allow outbound to ECS tasks on container port
+		50 |       Tags:
+		51 |         - Key: Name
+		52 |           Value: !Sub '${ProjectName}-${Environment}-alb-sg'
+		53 |         - Key: Environment
+		54 |           Value: !Ref Environment
+
+Check: CKV_AWS_91: "Ensure the ELBv2 (Application/Network) has access logging enabled"
+	FAILED for resource: AWS::ElasticLoadBalancingV2::LoadBalancer.ALB
+	File: /stacks/cfn-templates/alb/alb.yaml:57-76
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-logging-policies/bc-aws-logging-22
+
+		57 |   ALB:
+		58 |     Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+		59 |     Properties:
+		60 |       Scheme: internet-facing
+		61 |       Type: application
+		62 |       SecurityGroups:
+		63 |         - !Ref ALBSecurityGroup
+		64 |       Subnets:
+		65 |         - Fn::ImportValue: !Sub '${VPCStackName}-PublicSubnet1'
+		66 |         - Fn::ImportValue: !Sub '${VPCStackName}-PublicSubnet2'
+		67 |       LoadBalancerAttributes:
+		68 |         - Key: idle_timeout.timeout_seconds
+		69 |           Value: '60'
+		70 |         - Key: access_logs.s3.enabled
+		71 |           Value: 'false'
+		72 |       Tags:
+		73 |         - Key: Name
+		74 |           Value: !Sub '${ProjectName}-${Environment}-alb'
+		75 |         - Key: Environment
+		76 |           Value: !Ref Environment
+
+Check: CKV_AWS_131: "Ensure that ALB drops HTTP headers"
+	FAILED for resource: AWS::ElasticLoadBalancingV2::LoadBalancer.ALB
+	File: /stacks/cfn-templates/alb/alb.yaml:57-76
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/ensure-that-alb-drops-http-headers
+
+		57 |   ALB:
+		58 |     Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+		59 |     Properties:
+		60 |       Scheme: internet-facing
+		61 |       Type: application
+		62 |       SecurityGroups:
+		63 |         - !Ref ALBSecurityGroup
+		64 |       Subnets:
+		65 |         - Fn::ImportValue: !Sub '${VPCStackName}-PublicSubnet1'
+		66 |         - Fn::ImportValue: !Sub '${VPCStackName}-PublicSubnet2'
+		67 |       LoadBalancerAttributes:
+		68 |         - Key: idle_timeout.timeout_seconds
+		69 |           Value: '60'
+		70 |         - Key: access_logs.s3.enabled
+		71 |           Value: 'false'
+		72 |       Tags:
+		73 |         - Key: Name
+		74 |           Value: !Sub '${ProjectName}-${Environment}-alb'
+		75 |         - Key: Environment
+		76 |           Value: !Ref Environment
+
+
+
+       _               _
+   ___| |__   ___  ___| | _______   __
+  / __| '_ \ / _ \/ __| |/ / _ \ \ / /
+ | (__| | | |  __/ (__|   < (_) \ V /
+  \___|_| |_|\___|\___|_|\_\___/ \_/
+
+By Prisma Cloud | version: 3.2.513 
+
+cloudformation scan results:
+
+Passed checks: 6, Failed checks: 0, Skipped checks: 0
+
+Check: CKV_AWS_33: "Ensure KMS key policy does not contain wildcard (*) principal"
+	PASSED for resource: AWS::KMS::Key.ECRKMSKey
+	File: /stacks/cfn-templates/ecr/ecr.yaml:28-55
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-kms-key-policy-does-not-contain-wildcard-principal
+Check: CKV_AWS_7: "Ensure rotation for customer created CMKs is enabled"
+	PASSED for resource: AWS::KMS::Key.ECRKMSKey
+	File: /stacks/cfn-templates/ecr/ecr.yaml:28-55
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-logging-policies/logging-8
+Check: CKV_AWS_51: "Ensure ECR Image Tags are immutable"
+	PASSED for resource: AWS::ECR::Repository.ECRRepository
+	File: /stacks/cfn-templates/ecr/ecr.yaml:57-86
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-general-policies/bc-aws-general-24
+Check: CKV_AWS_163: "Ensure ECR image scanning on push is enabled"
+	PASSED for resource: AWS::ECR::Repository.ECRRepository
+	File: /stacks/cfn-templates/ecr/ecr.yaml:57-86
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-general-policies/general-8
+Check: CKV_AWS_32: "Ensure ECR policy is not set to public"
+	PASSED for resource: AWS::ECR::Repository.ECRRepository
+	File: /stacks/cfn-templates/ecr/ecr.yaml:57-86
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/public-policies/public-1-ecr-repositories-not-public
+Check: CKV_AWS_136: "Ensure that ECR repositories are encrypted using KMS"
+	PASSED for resource: AWS::ECR::Repository.ECRRepository
+	File: /stacks/cfn-templates/ecr/ecr.yaml:57-86
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-general-policies/ensure-that-ecr-repositories-are-encrypted
+
+
+       _               _
+   ___| |__   ___  ___| | _______   __
+  / __| '_ \ / _ \/ __| |/ / _ \ \ / /
+ | (__| | | |  __/ (__|   < (_) \ V /
+  \___|_| |_|\___|\___|_|\_\___/ \_/
+
+By Prisma Cloud | version: 3.2.513 
+
+cloudformation scan results:
+
+Passed checks: 7, Failed checks: 1, Skipped checks: 0
+
+Check: CKV_AWS_25: "Ensure no security groups allow ingress from 0.0.0.0:0 to port 3389"
+	PASSED for resource: AWS::EC2::SecurityGroup.ALBSecurityGroup
+	File: /stacks/cfn-templates/alb/alb.yaml:34-56
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/networking-2
+Check: CKV_AWS_260: "Ensure no security groups allow ingress from 0.0.0.0:0 to port 80"
+	PASSED for resource: AWS::EC2::SecurityGroup.ALBSecurityGroup
+	File: /stacks/cfn-templates/alb/alb.yaml:34-56
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/ensure-aws-security-groups-do-not-allow-ingress-from-00000-to-port-80
+Check: CKV_AWS_24: "Ensure no security groups allow ingress from 0.0.0.0:0 to port 22"
+	PASSED for resource: AWS::EC2::SecurityGroup.ALBSecurityGroup
+	File: /stacks/cfn-templates/alb/alb.yaml:34-56
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/networking-1-port-security
+Check: CKV_AWS_23: "Ensure every security groups rule has a description"
+	PASSED for resource: AWS::EC2::SecurityGroup.ALBSecurityGroup
+	File: /stacks/cfn-templates/alb/alb.yaml:34-56
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/networking-31
+Check: CKV_AWS_131: "Ensure that ALB drops HTTP headers"
+	PASSED for resource: AWS::ElasticLoadBalancingV2::LoadBalancer.ALB
+	File: /stacks/cfn-templates/alb/alb.yaml:59-82
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/ensure-that-alb-drops-http-headers
+Check: CKV_AWS_103: "Ensure that Load Balancer Listener is using at least TLS v1.2"
+	PASSED for resource: AWS::ElasticLoadBalancingV2::Listener.HTTPListener
+	File: /stacks/cfn-templates/alb/alb.yaml:110-121
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-general-policies/bc-aws-general-43
+Check: CKV_AWS_2: "Ensure ALB protocol is HTTPS"
+	PASSED for resource: AWS::ElasticLoadBalancingV2::Listener.HTTPListener
+	File: /stacks/cfn-templates/alb/alb.yaml:110-121
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/networking-29
+Check: CKV_AWS_91: "Ensure the ELBv2 (Application/Network) has access logging enabled"
+	FAILED for resource: AWS::ElasticLoadBalancingV2::LoadBalancer.ALB
+	File: /stacks/cfn-templates/alb/alb.yaml:59-82
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-logging-policies/bc-aws-logging-22
+
+		59 |   ALB:
+		60 |     Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+		61 |     Properties:
+		62 |       Scheme: internet-facing
+		63 |       Type: application
+		64 |       SecurityGroups:
+		65 |         - !Ref ALBSecurityGroup
+		66 |       Subnets:
+		67 |         - Fn::ImportValue: !Sub '${VPCStackName}-PublicSubnet1'
+		68 |         - Fn::ImportValue: !Sub '${VPCStackName}-PublicSubnet2'
+		69 |       LoadBalancerAttributes:
+		70 |         - Key: idle_timeout.timeout_seconds
+		71 |           Value: '60'
+		72 |         - Key: routing.http.drop_invalid_header_fields.enabled
+		73 |           Value: 'true'
+		74 |         - Key: access_logs.s3.enabled
+		75 |           Value: !If [EnableAccessLogs, 'true', 'false']
+		76 |         - Key: access_logs.s3.bucket
+		77 |           Value: !If [EnableAccessLogs, !Ref AccessLogsBucket, !Ref AWS::NoValue]
+		78 |       Tags:
+		79 |         - Key: Name
+		80 |           Value: !Sub '${ProjectName}-${Environment}-alb'
+		81 |         - Key: Environment
+		82 |           Value: !Ref Environment
+
+
+
+       _               _
+   ___| |__   ___  ___| | _______   __
+  / __| '_ \ / _ \/ __| |/ / _ \ \ / /
+ | (__| | | |  __/ (__|   < (_) \ V /
+  \___|_| |_|\___|\___|_|\_\___/ \_/
+
+By Prisma Cloud | version: 3.2.513 
+
+cloudformation scan results:
+
+Passed checks: 14, Failed checks: 0, Skipped checks: 0
+
+Check: CKV_AWS_57: "Ensure the S3 bucket does not allow WRITE permissions to everyone"
+	PASSED for resource: AWS::S3::Bucket.ALBLogsBucket
+	File: /stacks/cfn-templates/alb/alb.yaml:27-49
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/s3-policies/s3-2-acl-write-permissions-everyone
+Check: CKV_AWS_54: "Ensure S3 bucket has block public policy enabled"
+	PASSED for resource: AWS::S3::Bucket.ALBLogsBucket
+	File: /stacks/cfn-templates/alb/alb.yaml:27-49
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/s3-policies/bc-aws-s3-20
+Check: CKV_AWS_20: "Ensure the S3 bucket does not allow READ permissions to everyone"
+	PASSED for resource: AWS::S3::Bucket.ALBLogsBucket
+	File: /stacks/cfn-templates/alb/alb.yaml:27-49
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/s3-policies/s3-1-acl-read-permissions-everyone
+Check: CKV_AWS_55: "Ensure S3 bucket has ignore public ACLs enabled"
+	PASSED for resource: AWS::S3::Bucket.ALBLogsBucket
+	File: /stacks/cfn-templates/alb/alb.yaml:27-49
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/s3-policies/bc-aws-s3-21
+Check: CKV_AWS_56: "Ensure S3 bucket has RestrictPublicBuckets enabled"
+	PASSED for resource: AWS::S3::Bucket.ALBLogsBucket
+	File: /stacks/cfn-templates/alb/alb.yaml:27-49
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/s3-policies/bc-aws-s3-22
+Check: CKV_AWS_53: "Ensure S3 bucket has block public ACLs enabled"
+	PASSED for resource: AWS::S3::Bucket.ALBLogsBucket
+	File: /stacks/cfn-templates/alb/alb.yaml:27-49
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/s3-policies/bc-aws-s3-19
+Check: CKV_AWS_25: "Ensure no security groups allow ingress from 0.0.0.0:0 to port 3389"
+	PASSED for resource: AWS::EC2::SecurityGroup.ALBSecurityGroup
+	File: /stacks/cfn-templates/alb/alb.yaml:66-88
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/networking-2
+Check: CKV_AWS_260: "Ensure no security groups allow ingress from 0.0.0.0:0 to port 80"
+	PASSED for resource: AWS::EC2::SecurityGroup.ALBSecurityGroup
+	File: /stacks/cfn-templates/alb/alb.yaml:66-88
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/ensure-aws-security-groups-do-not-allow-ingress-from-00000-to-port-80
+Check: CKV_AWS_24: "Ensure no security groups allow ingress from 0.0.0.0:0 to port 22"
+	PASSED for resource: AWS::EC2::SecurityGroup.ALBSecurityGroup
+	File: /stacks/cfn-templates/alb/alb.yaml:66-88
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/networking-1-port-security
+Check: CKV_AWS_23: "Ensure every security groups rule has a description"
+	PASSED for resource: AWS::EC2::SecurityGroup.ALBSecurityGroup
+	File: /stacks/cfn-templates/alb/alb.yaml:66-88
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/networking-31
+Check: CKV_AWS_91: "Ensure the ELBv2 (Application/Network) has access logging enabled"
+	PASSED for resource: AWS::ElasticLoadBalancingV2::LoadBalancer.ALB
+	File: /stacks/cfn-templates/alb/alb.yaml:91-114
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-logging-policies/bc-aws-logging-22
+Check: CKV_AWS_131: "Ensure that ALB drops HTTP headers"
+	PASSED for resource: AWS::ElasticLoadBalancingV2::LoadBalancer.ALB
+	File: /stacks/cfn-templates/alb/alb.yaml:91-114
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/ensure-that-alb-drops-http-headers
+Check: CKV_AWS_103: "Ensure that Load Balancer Listener is using at least TLS v1.2"
+	PASSED for resource: AWS::ElasticLoadBalancingV2::Listener.HTTPListener
+	File: /stacks/cfn-templates/alb/alb.yaml:142-153
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-general-policies/bc-aws-general-43
+Check: CKV_AWS_2: "Ensure ALB protocol is HTTPS"
+	PASSED for resource: AWS::ElasticLoadBalancingV2::Listener.HTTPListener
+	File: /stacks/cfn-templates/alb/alb.yaml:142-153
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/networking-29
+
+
+       _               _
+   ___| |__   ___  ___| | _______   __
+  / __| '_ \ / _ \/ __| |/ / _ \ \ / /
+ | (__| | | |  __/ (__|   < (_) \ V /
+  \___|_| |_|\___|\___|_|\_\___/ \_/
+
+By Prisma Cloud | version: 3.2.513 
+
+cloudformation scan results:
+
+Passed checks: 7, Failed checks: 0, Skipped checks: 0
+
+Check: CKV_AWS_33: "Ensure KMS key policy does not contain wildcard (*) principal"
+	PASSED for resource: AWS::KMS::Key.PipelineLogsKMSKey
+	File: /stacks/cfn-templates/cloudwatch/cloudwatch.yaml:28-64
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-kms-key-policy-does-not-contain-wildcard-principal
+Check: CKV_AWS_7: "Ensure rotation for customer created CMKs is enabled"
+	PASSED for resource: AWS::KMS::Key.PipelineLogsKMSKey
+	File: /stacks/cfn-templates/cloudwatch/cloudwatch.yaml:28-64
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-logging-policies/logging-8
+Check: CKV_AWS_26: "Ensure all data stored in the SNS topic is encrypted"
+	PASSED for resource: AWS::SNS::Topic.AlarmTopic
+	File: /stacks/cfn-templates/cloudwatch/cloudwatch.yaml:66-70
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-general-policies/general-15
+Check: CKV_AWS_158: "Ensure that CloudWatch Log Group is encrypted by KMS"
+	PASSED for resource: AWS::Logs::LogGroup.CodeBuildLogGroup
+	File: /stacks/cfn-templates/cloudwatch/cloudwatch.yaml:81-86
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-general-policies/ensure-that-cloudwatch-log-group-is-encrypted-by-kms
+Check: CKV_AWS_66: "Ensure that CloudWatch Log Group specifies retention days"
+	PASSED for resource: AWS::Logs::LogGroup.CodeBuildLogGroup
+	File: /stacks/cfn-templates/cloudwatch/cloudwatch.yaml:81-86
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-logging-policies/logging-13
+Check: CKV_AWS_158: "Ensure that CloudWatch Log Group is encrypted by KMS"
+	PASSED for resource: AWS::Logs::LogGroup.PipelineLogGroup
+	File: /stacks/cfn-templates/cloudwatch/cloudwatch.yaml:88-93
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-general-policies/ensure-that-cloudwatch-log-group-is-encrypted-by-kms
+Check: CKV_AWS_66: "Ensure that CloudWatch Log Group specifies retention days"
+	PASSED for resource: AWS::Logs::LogGroup.PipelineLogGroup
+	File: /stacks/cfn-templates/cloudwatch/cloudwatch.yaml:88-93
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-logging-policies/logging-13
+
+
+       _               _
+   ___| |__   ___  ___| | _______   __
+  / __| '_ \ / _ \/ __| |/ / _ \ \ / /
+ | (__| | | |  __/ (__|   < (_) \ V /
+  \___|_| |_|\___|\___|_|\_\___/ \_/
+
+By Prisma Cloud | version: 3.2.513 
+
+cloudformation scan results:
+
+Passed checks: 12, Failed checks: 0, Skipped checks: 0
+
+Check: CKV_AWS_149: "Ensure that Secrets Manager secret is encrypted using KMS CMK"
+	PASSED for resource: AWS::SecretsManager::Secret.DatabaseSecret
+	File: /stacks/cfn-templates/secrets-manager/secrets-manager.yaml:32-50
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-general-policies/ensure-that-secrets-manager-secret-is-encrypted-using-kms
+Check: CKV_AWS_149: "Ensure that Secrets Manager secret is encrypted using KMS CMK"
+	PASSED for resource: AWS::SecretsManager::Secret.ApiKeySecret
+	File: /stacks/cfn-templates/secrets-manager/secrets-manager.yaml:52-68
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-general-policies/ensure-that-secrets-manager-secret-is-encrypted-using-kms
+Check: CKV_AWS_149: "Ensure that Secrets Manager secret is encrypted using KMS CMK"
+	PASSED for resource: AWS::SecretsManager::Secret.ApplicationSecret
+	File: /stacks/cfn-templates/secrets-manager/secrets-manager.yaml:70-86
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-general-policies/ensure-that-secrets-manager-secret-is-encrypted-using-kms
+Check: CKV_AWS_110: "Ensure IAM policies does not allow privilege escalation"
+	PASSED for resource: AWS::IAM::Role.RotationLambdaRole
+	File: /stacks/cfn-templates/secrets-manager/secrets-manager.yaml:88-123
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-does-not-allow-privilege-escalation
+Check: CKV_AWS_62: "Ensure no IAM policies that allow full "*-*" administrative privileges are not created"
+	PASSED for resource: AWS::IAM::Role.RotationLambdaRole
+	File: /stacks/cfn-templates/secrets-manager/secrets-manager.yaml:88-123
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/bc-aws-iam-45
+Check: CKV_AWS_109: "Ensure IAM policies does not allow permissions management without constraints"
+	PASSED for resource: AWS::IAM::Role.RotationLambdaRole
+	File: /stacks/cfn-templates/secrets-manager/secrets-manager.yaml:88-123
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-do-not-allow-permissions-management-resource-exposure-without-constraint
+Check: CKV_AWS_111: "Ensure IAM policies does not allow write access without constraints"
+	PASSED for resource: AWS::IAM::Role.RotationLambdaRole
+	File: /stacks/cfn-templates/secrets-manager/secrets-manager.yaml:88-123
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-do-not-allow-write-access-without-constraint
+Check: CKV_AWS_61: "Ensure AWS IAM policy does not allow assume role permission across all services"
+	PASSED for resource: AWS::IAM::Role.RotationLambdaRole
+	File: /stacks/cfn-templates/secrets-manager/secrets-manager.yaml:88-123
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/bc-aws-iam-45
+Check: CKV_AWS_107: "Ensure IAM policies does not allow credentials exposure"
+	PASSED for resource: AWS::IAM::Role.RotationLambdaRole
+	File: /stacks/cfn-templates/secrets-manager/secrets-manager.yaml:88-123
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-do-not-allow-credentials-exposure
+Check: CKV_AWS_63: "Ensure no IAM policies documents allow "*" as a statement's actions"
+	PASSED for resource: AWS::IAM::Role.RotationLambdaRole
+	File: /stacks/cfn-templates/secrets-manager/secrets-manager.yaml:88-123
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/iam-48
+Check: CKV_AWS_108: "Ensure IAM policies does not allow data exfiltration"
+	PASSED for resource: AWS::IAM::Role.RotationLambdaRole
+	File: /stacks/cfn-templates/secrets-manager/secrets-manager.yaml:88-123
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/ensure-iam-policies-do-not-allow-data-exfiltration
+Check: CKV_AWS_60: "Ensure IAM role allows only specific services or principals to assume it"
+	PASSED for resource: AWS::IAM::Role.RotationLambdaRole
+	File: /stacks/cfn-templates/secrets-manager/secrets-manager.yaml:88-123
+	Guide: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-iam-policies/bc-aws-iam-44
+

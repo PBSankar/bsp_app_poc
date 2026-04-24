@@ -1,0 +1,52 @@
+version: 0.2
+
+phases:
+  pre_build:
+    commands:
+      - echo "Logging in to ECR ..."
+      - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com
+      - IMAGE_TAG=$(echo $CODEBUILD_RESOLVED_SOURCE_VERSION | cut -c1-8)
+      - IMAGE_URI=$ECR_REPO_URI:$IMAGE_TAG
+
+  build:
+    commands:
+      - echo "Building Docker image from $DOCKERFILE_PATH ..."
+      - docker build -t $IMAGE_URI $DOCKERFILE_PATH
+      - echo "Build completed on $(date)"
+
+  post_build:
+    commands:
+      - echo "Pushing image to ECR ..."
+      - docker push $IMAGE_URI
+      - echo "Writing imagedefinitions.json and build.env ..."
+      - |
+        CLUSTER=$(aws cloudformation describe-stacks --stack-name $ECS_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].Outputs[?OutputKey=='ClusterName'].OutputValue" \
+          --output text)
+        SERVICE=$(aws cloudformation describe-stacks --stack-name $ECS_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].Outputs[?OutputKey=='ServiceName'].OutputValue" \
+          --output text)
+        TASK_DEF=$(aws ecs describe-services \
+          --cluster $CLUSTER --services $SERVICE \
+          --region $AWS_DEFAULT_REGION \
+          --query "services[0].taskDefinition" --output text)
+        echo "Cluster: $CLUSTER  Service: $SERVICE  TaskDef: $TASK_DEF"
+        printf '[{"name":"%s","imageUri":"%s"}]' "$CONTAINER_NAME" "$IMAGE_URI" > imagedefinitions.json
+        cat imagedefinitions.json
+        {
+          echo "IMAGE_URI=$IMAGE_URI"
+          echo "IMAGE_TAG=$IMAGE_TAG"
+          echo "CLUSTER=$CLUSTER"
+          echo "SERVICE=$SERVICE"
+          echo "TASK_DEF=$TASK_DEF"
+          echo "CONTAINER_NAME=$CONTAINER_NAME"
+        } > build.env
+        echo "--- build.env ---"
+        cat build.env
+
+artifacts:
+  files:
+    - '**/*'
+  name: BuildArtifact

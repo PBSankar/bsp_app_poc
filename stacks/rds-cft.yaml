@@ -1,0 +1,168 @@
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Universal RDS / Aurora CloudFormation Template
+
+############################
+# PARAMETERS
+############################
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: VPC where DB will be deployed
+
+  PrivateSubnets:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: Private subnets for DB subnet group
+
+  DBEngine:
+    Type: String
+    Description: Select database engine
+    AllowedValues:
+      - mysql
+      - postgres
+      - mariadb
+      - oracle-se2
+      - sqlserver-ex
+      - aurora-mysql
+      - aurora-postgresql
+
+  DBInstanceClass:
+    Type: String
+    Default: db.t3.micro
+
+  DBName:
+    Type: String
+    Default: appdb
+
+  DBUsername:
+    Type: String
+    NoEcho: true
+
+  DBPassword:
+    Type: String
+    NoEcho: true
+    MinLength: 8
+
+############################
+# MAPPINGS
+############################
+Mappings:
+  DBDefaults:
+    mysql:
+      Port: 3306
+      Version: "8.0"
+    postgres:
+      Port: 5432
+      Version: "14"
+    mariadb:
+      Port: 3306
+      Version: "10.6"
+    oracle-se2:
+      Port: 1521
+      Version: "19"
+    sqlserver-ex:
+      Port: 1433
+      Version: "15.00"
+    aurora-mysql:
+      Port: 3306
+      Version: "8.0.mysql_aurora.3.04.0"
+    aurora-postgresql:
+      Port: 5432
+      Version: "14.6"
+
+############################
+# CONDITIONS
+############################
+Conditions:
+  IsAurora: !Or
+    - !Equals [ !Ref DBEngine, aurora-mysql ]
+    - !Equals [ !Ref DBEngine, aurora-postgresql ]
+
+  IsStandardRDS: !Not
+    - !Condition IsAurora
+
+############################
+# RESOURCES
+############################
+Resources:
+
+  RDSSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow database access
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: !FindInMap [ DBDefaults, !Ref DBEngine, Port ]
+          ToPort: !FindInMap [ DBDefaults, !Ref DBEngine, Port ]
+          CidrIp: 10.0.0.0/16
+      Tags:
+        - Key: Name
+          Value: universal-rds-sg
+
+  RDSSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Private subnets for RDS/Aurora
+      SubnetIds: !Ref PrivateSubnets
+
+  ################################
+  # STANDARD RDS INSTANCE
+  ################################
+  RDSInstance:
+    Type: AWS::RDS::DBInstance
+    Condition: IsStandardRDS
+    Properties:
+      DBInstanceIdentifier: universal-rds-instance
+      Engine: !Ref DBEngine
+      EngineVersion: !FindInMap [ DBDefaults, !Ref DBEngine, Version ]
+      DBInstanceClass: !Ref DBInstanceClass
+      AllocatedStorage: 20
+      DBName: !Ref DBName
+      MasterUsername: !Ref DBUsername
+      MasterUserPassword: !Ref DBPassword
+      Port: !FindInMap [ DBDefaults, !Ref DBEngine, Port ]
+      DBSubnetGroupName: !Ref RDSSubnetGroup
+      VPCSecurityGroups:
+        - !Ref RDSSecurityGroup
+      BackupRetentionPeriod: 7
+      MultiAZ: false
+      PubliclyAccessible: false
+      DeletionProtection: false
+
+  ################################
+  # AURORA CLUSTER
+  ################################
+  AuroraCluster:
+    Type: AWS::RDS::DBCluster
+    Condition: IsAurora
+    Properties:
+      Engine: !Ref DBEngine
+      EngineVersion: !FindInMap [ DBDefaults, !Ref DBEngine, Version ]
+      DatabaseName: !Ref DBName
+      MasterUsername: !Ref DBUsername
+      MasterUserPassword: !Ref DBPassword
+      DBSubnetGroupName: !Ref RDSSubnetGroup
+      VpcSecurityGroupIds:
+        - !Ref RDSSecurityGroup
+      BackupRetentionPeriod: 7
+
+  AuroraInstance:
+    Type: AWS::RDS::DBInstance
+    Condition: IsAurora
+    Properties:
+      Engine: !Ref DBEngine
+      DBClusterIdentifier: !Ref AuroraCluster
+      DBInstanceClass: !Ref DBInstanceClass
+      PubliclyAccessible: false
+
+############################
+# OUTPUTS
+############################
+Outputs:
+  DatabaseEndpoint:
+    Description: Database endpoint
+    Value: !If
+      - IsAurora
+      - !GetAtt AuroraCluster.Endpoint.Address
+      - !GetAtt RDSInstance.Endpoint.Address

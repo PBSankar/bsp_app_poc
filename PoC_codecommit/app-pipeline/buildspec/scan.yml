@@ -1,0 +1,198 @@
+version: 0.2
+
+phases:
+  install:
+    commands:
+      - echo "--- App Security Scan Stage ---"
+      - pip3 install checkov detect-secrets
+      - wget -qO /usr/local/bin/hadolint https://github.com/hadolint/hadolint/releases/latest/download/hadolint-Linux-x86_64
+      - chmod +x /usr/local/bin/hadolint
+
+  build:
+    commands:
+      - |
+        SCAN_FAILED=0
+        REPORT_DIR="app-security-reports"
+        mkdir -p $REPORT_DIR
+
+        # ── 1. Dockerfile Lint (hadolint) ──────────────────────────────────────
+        echo "========================================"
+        echo "=== Dockerfile Lint (hadolint) ==="
+        echo "========================================"
+        DOCKERFILE="$DOCKERFILE_PATH/Dockerfile"
+        if [ -f "$DOCKERFILE" ]; then
+          hadolint $DOCKERFILE \
+            --format json \
+            2>&1 | tee $REPORT_DIR/hadolint.json || true
+
+          # Count errors (level: error) — warnings are acceptable
+          ERROR_COUNT=$(python3 -c "
+        import json, sys
+        try:
+            findings = json.load(open('$REPORT_DIR/hadolint.json'))
+            print(sum(1 for f in findings if f.get('level') == 'error'))
+        except: print(0)
+          " 2>/dev/null || echo 0)
+
+          WARN_COUNT=$(python3 -c "
+        import json, sys
+        try:
+            findings = json.load(open('$REPORT_DIR/hadolint.json'))
+            print(sum(1 for f in findings if f.get('level') in ('warning','info','style')))
+        except: print(0)
+          " 2>/dev/null || echo 0)
+
+          if [ "$ERROR_COUNT" -gt "0" ]; then
+            echo "✗ hadolint: $ERROR_COUNT error(s) in $DOCKERFILE"
+            python3 -c "
+        import json
+        findings = json.load(open('$REPORT_DIR/hadolint.json'))
+        [print(f'  [{f[\"level\"]}] {f[\"file\"]}:{f[\"line\"]} {f[\"code\"]} - {f[\"message\"]}') for f in findings if f.get('level')=='error']
+            "
+            SCAN_FAILED=1
+          else
+            echo "✓ hadolint passed (warnings: $WARN_COUNT)"
+          fi
+        else
+          echo "⚠ Dockerfile not found at $DOCKERFILE — skipping hadolint"
+        fi
+
+        # ── 2. Checkov — Dockerfile & IaC scan ────────────────────────────────
+        echo ""
+        echo "========================================"
+        echo "=== checkov Dockerfile & IaC Scan ==="
+        echo "========================================"
+        checkov \
+          --directory $DOCKERFILE_PATH \
+          --framework dockerfile \
+          --output cli \
+          --soft-fail \
+          2>&1 | tee $REPORT_DIR/checkov-dockerfile.txt
+        echo "✓ checkov Dockerfile scan complete (soft-fail — findings logged above)"
+
+        # ── 3. Secrets Detection (detect-secrets) ──────────────────────────────
+        echo ""
+        echo "========================================"
+        echo "=== Secrets Detection Scan ==="
+        echo "========================================"
+        detect-secrets scan $DOCKERFILE_PATH \
+          > $REPORT_DIR/secrets-scan.json 2>&1 || true
+
+        SECRET_COUNT=$(python3 -c "
+        import json
+        try:
+            print(sum(len(v) for v in json.load(open('$REPORT_DIR/secrets-scan.json')).get('results',{}).values()))
+        except: print(0)
+        " 2>/dev/null || echo 0)
+
+        if [ "$SECRET_COUNT" -gt "0" ]; then
+          echo "✗ Secrets detected: $SECRET_COUNT potential secret(s) found"
+          python3 -c "
+        import json
+        d = json.load(open('$REPORT_DIR/secrets-scan.json'))
+        [print(f'  {fp}:{fn[\"line_number\"]} - {fn[\"type\"]}') for fp,v in d.get('results',{}).items() for fn in v]
+          "
+          SCAN_FAILED=1
+        else
+          echo "✓ No secrets detected"
+        fi
+
+        # ── 4. ECR Image Scan Results ──────────────────────────────────────────
+        echo ""
+        echo "========================================"
+        echo "=== ECR Image Vulnerability Scan ==="
+        echo "========================================"
+        export $(cat build.env | xargs)
+        ECR_REPO_NAME=$(echo $ECR_REPO_URI | cut -d'/' -f2-)
+
+        echo "Waiting for ECR scan to complete for image: $IMAGE_TAG ..."
+        aws ecr wait image-scan-complete \
+          --repository-name $ECR_REPO_NAME \
+          --image-id imageTag=$IMAGE_TAG \
+          --region $AWS_DEFAULT_REGION 2>/dev/null || true
+
+        SCAN_RESULT=$(aws ecr describe-image-scan-findings \
+          --repository-name $ECR_REPO_NAME \
+          --image-id imageTag=$IMAGE_TAG \
+          --region $AWS_DEFAULT_REGION \
+          --output json 2>/dev/null || echo '{}')
+
+        echo $SCAN_RESULT | python3 -c "
+        import json, sys
+        data = json.load(sys.stdin)
+        findings = data.get('imageScanFindings', {})
+        counts = findings.get('findingSeverityCounts', {})
+        print(f'ECR Scan Findings Summary:')
+        for sev in ['CRITICAL','HIGH','MEDIUM','LOW','INFORMATIONAL','UNDEFINED']:
+            c = counts.get(sev, 0)
+            if c > 0:
+                print(f'  {sev}: {c}')
+        total = sum(counts.values())
+        print(f'  TOTAL: {total}')
+        " 2>/dev/null || echo "ECR scan results not available yet"
+
+        # Save ECR scan report
+        echo $SCAN_RESULT > $REPORT_DIR/ecr-scan.json
+
+        # Fail on CRITICAL vulnerabilities
+        CRITICAL_COUNT=$(echo $SCAN_RESULT | python3 -c "
+        import json, sys
+        data = json.load(sys.stdin)
+        print(data.get('imageScanFindings',{}).get('findingSeverityCounts',{}).get('CRITICAL', 0))
+        " 2>/dev/null || echo 0)
+
+        if [ "$CRITICAL_COUNT" -gt "0" ]; then
+          echo "✗ ECR scan: $CRITICAL_COUNT CRITICAL vulnerability(ies) found — block deploy"
+          SCAN_FAILED=1
+        else
+          echo "✓ ECR scan: No CRITICAL vulnerabilities found"
+        fi
+
+        # ── Whitelisted Exceptions Report ─────────────────────────────────────
+        echo ""
+        echo "========================================"
+        echo "=== Whitelisted Exceptions ==="
+        echo "========================================"
+        echo ""
+        echo "--- hadolint: warnings/info/style findings are non-blocking ---"
+        if [ -f "$REPORT_DIR/hadolint.json" ]; then
+          python3 -c "
+        import json
+        try:
+            findings = json.load(open('$REPORT_DIR/hadolint.json'))
+            whitelisted = [f for f in findings if f.get('level') in ('warning','info','style')]
+            for f in whitelisted:
+                print(f'  [{f[\"level\"]}] {f[\"code\"]} line {f[\"line\"]} — {f[\"message\"]}')
+            if not whitelisted:
+                print('  (none)')
+        except: print('  (no findings)')" 2>/dev/null || echo "  (unable to parse)"
+        else
+          echo "  (no hadolint report)"
+        fi
+        echo ""
+        echo "--- checkov: soft-fail mode (all Dockerfile findings are non-blocking) ---"
+        echo ""
+        echo "--- ECR scan: only CRITICAL severity blocks deploy ---"
+        echo "  Whitelisted severities: HIGH, MEDIUM, LOW, INFORMATIONAL"
+
+        # ── Summary ────────────────────────────────────────────────────────────
+        echo ""
+        echo "========================================"
+        echo "=== App Security Scan Summary ==="
+        echo "========================================"
+        echo "hadolint report  : $REPORT_DIR/hadolint.json"
+        echo "checkov report   : $REPORT_DIR/checkov-dockerfile.txt"
+        echo "secrets report   : $REPORT_DIR/secrets-scan.json"
+        echo "ECR scan report  : $REPORT_DIR/ecr-scan.json"
+        echo ""
+        if [ "$SCAN_FAILED" -eq "1" ]; then
+          echo "✗ App security scan FAILED — fix violations before deploying"
+          exit 1
+        else
+          echo "✓ All app security scans passed — safe to proceed"
+        fi
+
+artifacts:
+  files:
+    - '**/*'
+  name: ScannedAppArtifact

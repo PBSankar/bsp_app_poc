@@ -1,0 +1,217 @@
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Production-ready S3 bucket with encryption, versioning, and lifecycle policies'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: production
+  BucketName:
+    Type: String
+    Description: S3 bucket name (must be globally unique)
+  EnableVersioning:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+  EnableEncryption:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+  EnableAccessLogging:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+  TransitionToIADays:
+    Type: Number
+    Default: 90
+    Description: Days before transitioning to Infrequent Access
+  TransitionToGlacierDays:
+    Type: Number
+    Default: 180
+    Description: Days before transitioning to Glacier
+  ExpirationDays:
+    Type: Number
+    Default: 365
+    Description: Days before object expiration
+  BlockPublicAccess:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+  ProjectName:
+    Type: String
+    Default: MyProject
+  Owner:
+    Type: String
+    Default: DevOps
+
+Conditions:
+  EnableLogging: !Equals [!Ref EnableAccessLogging, 'true']
+  EnableVersioningCondition: !Equals [!Ref EnableVersioning, 'true']
+  EnableEncryptionCondition: !Equals [!Ref EnableEncryption, 'true']
+  BlockPublicAccessCondition: !Equals [!Ref BlockPublicAccess, 'true']
+
+Resources:
+  KMSKey:
+    Type: AWS::KMS::Key
+    Condition: EnableEncryptionCondition
+    Properties:
+      Description: KMS key for S3 bucket encryption
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: Enable IAM User Permissions
+            Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root'
+            Action: 'kms:*'
+            Resource: '*'
+          - Sid: Allow S3 to use the key
+            Effect: Allow
+            Principal:
+              Service: s3.amazonaws.com
+            Action:
+              - 'kms:Decrypt'
+              - 'kms:GenerateDataKey'
+            Resource: '*'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-s3-key'
+        - Key: Environment
+          Value: !Ref Environment
+
+  KMSKeyAlias:
+    Type: AWS::KMS::Alias
+    Condition: EnableEncryptionCondition
+    Properties:
+      AliasName: !Sub 'alias/${ProjectName}-${Environment}-s3'
+      TargetKeyId: !Ref KMSKey
+
+  LoggingBucket:
+    Type: AWS::S3::Bucket
+    Condition: EnableLogging
+    Properties:
+      BucketName: !Sub '${BucketName}-logs'
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: DeleteOldLogs
+            Status: Enabled
+            ExpirationInDays: 90
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-logs'
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Owner
+          Value: !Ref Owner
+
+  S3Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Ref BucketName
+      VersioningConfiguration:
+        Status: !If [EnableVersioningCondition, Enabled, Suspended]
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - !If
+            - EnableEncryptionCondition
+            - ServerSideEncryptionByDefault:
+                SSEAlgorithm: 'aws:kms'
+                KMSMasterKeyID: !GetAtt KMSKey.Arn
+              BucketKeyEnabled: true
+            - ServerSideEncryptionByDefault:
+                SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: !If [BlockPublicAccessCondition, true, false]
+        BlockPublicPolicy: !If [BlockPublicAccessCondition, true, false]
+        IgnorePublicAcls: !If [BlockPublicAccessCondition, true, false]
+        RestrictPublicBuckets: !If [BlockPublicAccessCondition, true, false]
+      LoggingConfiguration:
+        !If
+          - EnableLogging
+          - DestinationBucketName: !Ref LoggingBucket
+            LogFilePrefix: s3-access-logs/
+          - !Ref AWS::NoValue
+      LifecycleConfiguration:
+        Rules:
+          - Id: TransitionToIA
+            Status: Enabled
+            Transitions:
+              - TransitionInDays: !Ref TransitionToIADays
+                StorageClass: STANDARD_IA
+          - Id: TransitionToGlacier
+            Status: Enabled
+            Transitions:
+              - TransitionInDays: !Ref TransitionToGlacierDays
+                StorageClass: GLACIER
+          - Id: ExpireCurrentObjects
+            Status: Enabled
+            ExpirationInDays: !Ref ExpirationDays
+          - Id: ExpireOldVersions
+            Status: Enabled
+            NoncurrentVersionExpirationInDays: 30
+          - Id: DeleteIncompleteMultipartUploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
+      NotificationConfiguration:
+        EventBridgeConfiguration:
+          EventBridgeEnabled: true
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-bucket'
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Owner
+          Value: !Ref Owner
+
+  BucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref S3Bucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt S3Bucket.Arn
+              - !Sub '${S3Bucket.Arn}/*'
+            Condition:
+              Bool:
+                'aws:SecureTransport': false
+          - Sid: DenyUnencryptedObjectUploads
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:PutObject'
+            Resource: !Sub '${S3Bucket.Arn}/*'
+            Condition:
+              StringNotEquals:
+                's3:x-amz-server-side-encryption': 'aws:kms'
+
+Outputs:
+  BucketName:
+    Description: S3 bucket name
+    Value: !Ref S3Bucket
+    Export:
+      Name: !Sub '${AWS::StackName}-BucketName'
+  BucketArn:
+    Description: S3 bucket ARN
+    Value: !GetAtt S3Bucket.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-BucketArn'
+  KMSKeyId:
+    Description: KMS key ID
+    Value: !Ref KMSKey
+    Export:
+      Name: !Sub '${AWS::StackName}-KMSKey'

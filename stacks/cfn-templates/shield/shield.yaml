@@ -1,0 +1,174 @@
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Production-ready AWS Shield Advanced protection with DRT access'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: production
+  ProtectionName:
+    Type: String
+    Default: MyProtection
+  ResourceArn:
+    Type: String
+    Description: ARN of resource to protect (ALB, CloudFront, etc)
+  EmergencyContactEmail:
+    Type: String
+    Description: Email for DDoS notifications
+  EmergencyContactPhone:
+    Type: String
+    Description: Phone for DDoS notifications
+  ProjectName:
+    Type: String
+    Default: MyProject
+  Owner:
+    Type: String
+    Default: DevOps
+
+Resources:
+  ShieldProtection:
+    Type: AWS::Shield::Protection
+    Properties:
+      Name: !Sub '${ProtectionName}-${Environment}'
+      ResourceArn: !Ref ResourceArn
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-shield-protection'
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Owner
+          Value: !Ref Owner
+
+  DRTAccessRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-${Environment}-drt-access-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: drt.shield.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSShieldDRTAccessPolicy
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-drt-role'
+        - Key: Environment
+          Value: !Ref Environment
+
+  DRTAccessLogBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: DeleteOldLogs
+            Status: Enabled
+            ExpirationInDays: 90
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-drt-logs'
+        - Key: Environment
+          Value: !Ref Environment
+
+  DRTAccessLogBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref DRTAccessLogBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DRTAccess
+            Effect: Allow
+            Principal:
+              Service: drt.shield.amazonaws.com
+            Action:
+              - 's3:GetObject'
+              - 's3:ListBucket'
+            Resource:
+              - !GetAtt DRTAccessLogBucket.Arn
+              - !Sub '${DRTAccessLogBucket.Arn}/*'
+
+  SNSTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub '${ProjectName}-${Environment}-shield-alerts'
+      DisplayName: Shield DDoS Alerts
+      Subscription:
+        - Endpoint: !Ref EmergencyContactEmail
+          Protocol: email
+        - Endpoint: !Ref EmergencyContactPhone
+          Protocol: sms
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-shield-topic'
+        - Key: Environment
+          Value: !Ref Environment
+
+  DDoSDetectedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${ProtectionName}-${Environment}-ddos-detected'
+      AlarmDescription: DDoS attack detected
+      MetricName: DDoSDetected
+      Namespace: AWS/DDoSProtection
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      Dimensions:
+        - Name: ResourceArn
+          Value: !Ref ResourceArn
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      AlarmActions:
+        - !Ref SNSTopic
+
+  DDoSAttackVolumeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${ProtectionName}-${Environment}-attack-volume'
+      AlarmDescription: High DDoS attack volume
+      MetricName: DDoSAttackBitsPerSecond
+      Namespace: AWS/DDoSProtection
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1000000000
+      Dimensions:
+        - Name: ResourceArn
+          Value: !Ref ResourceArn
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions:
+        - !Ref SNSTopic
+
+Outputs:
+  ProtectionId:
+    Description: Shield Protection ID
+    Value: !Ref ShieldProtection
+    Export:
+      Name: !Sub '${AWS::StackName}-ProtectionId'
+  DRTRoleArn:
+    Description: DRT Access Role ARN
+    Value: !GetAtt DRTAccessRole.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-DRTRoleArn'
+  DRTLogBucket:
+    Description: DRT Log Bucket
+    Value: !Ref DRTAccessLogBucket
+    Export:
+      Name: !Sub '${AWS::StackName}-LogBucket'
+  SNSTopicArn:
+    Description: SNS Topic ARN
+    Value: !Ref SNSTopic
+    Export:
+      Name: !Sub '${AWS::StackName}-SNSTopic'

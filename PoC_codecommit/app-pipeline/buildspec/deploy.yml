@@ -1,0 +1,98 @@
+version: 0.2
+
+phases:
+  pre_build:
+    commands:
+      - echo "Loading build environment ..."
+      - export $(cat build.env | xargs)
+      - echo "Deploying $IMAGE_URI to cluster=$CLUSTER service=$SERVICE container=$CONTAINER_NAME"
+
+  build:
+    commands:
+      - echo "Fetching current task definition ..."
+      - |
+        TASK_DEF_JSON=$(aws ecs describe-task-definition \
+          --task-definition $TASK_DEF \
+          --region $AWS_DEFAULT_REGION \
+          --query "taskDefinition" --output json)
+
+        # Update the image for the matching container; leave all others unchanged
+        NEW_TASK_DEF=$(echo $TASK_DEF_JSON | python3 -c "
+        import json, sys, os
+        td = json.load(sys.stdin)
+        container_name = '$CONTAINER_NAME'
+        image_uri = '$IMAGE_URI'
+        image_tag = '$IMAGE_TAG'
+        environment = '$ENVIRONMENT'
+        matched = False
+        for c in td['containerDefinitions']:
+            if c['name'] == container_name:
+                c['image'] = image_uri
+                env_vars = {e['name']: e for e in c.get('environment', [])}
+                env_vars['ENVIRONMENT'] = {'name': 'ENVIRONMENT', 'value': environment}
+                env_vars['APP_VERSION'] = {'name': 'APP_VERSION', 'value': image_tag}
+                c['environment'] = list(env_vars.values())
+                matched = True
+        if not matched:
+            names = [c['name'] for c in td['containerDefinitions']]
+            raise ValueError(f'Container \"{container_name}\" not found in task def. Available: {names}')
+        for key in ['taskDefinitionArn','revision','status','requiresAttributes',
+                    'compatibilities','registeredAt','registeredBy']:
+            td.pop(key, None)
+        print(json.dumps(td))
+        ")
+
+        echo "Registering new task definition ..."
+        NEW_TASK_DEF_ARN=$(aws ecs register-task-definition \
+          --region $AWS_DEFAULT_REGION \
+          --cli-input-json "$NEW_TASK_DEF" \
+          --query "taskDefinition.taskDefinitionArn" --output text)
+        echo "New task definition: $NEW_TASK_DEF_ARN"
+
+        echo "Updating ECS service ..."
+        aws ecs update-service \
+          --cluster $CLUSTER \
+          --service $SERVICE \
+          --task-definition $NEW_TASK_DEF_ARN \
+          --region $AWS_DEFAULT_REGION \
+          --force-new-deployment
+
+  post_build:
+    commands:
+      - echo "Waiting for service to stabilize ..."
+      - |
+        aws ecs wait services-stable \
+          --cluster $CLUSTER \
+          --services $SERVICE \
+          --region $AWS_DEFAULT_REGION
+        echo "✓ $SERVICE deployed successfully with image $IMAGE_URI"
+        echo ""
+        echo "=== Deployment Status ==="
+        aws ecs describe-services \
+          --cluster $CLUSTER \
+          --services $SERVICE \
+          --region $AWS_DEFAULT_REGION \
+          --query "services[0].{Status:status,Running:runningCount,Desired:desiredCount,TaskDef:taskDefinition}" \
+          --output table
+        echo ""
+        echo "=== Test URL ==="
+        ALB_STACK=$(echo $ECS_STACK_NAME | sed 's/ecs/alb/')
+        TEST_URL=$(aws cloudformation describe-stacks \
+          --stack-name poc-alb-stack \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].Outputs[?OutputKey=='AppURL'].OutputValue" \
+          --output text 2>/dev/null || echo "")
+        if [ -n "$TEST_URL" ]; then
+          echo "✓ Test URL: $TEST_URL"
+        else
+          ALB_DNS=$(aws cloudformation describe-stacks \
+            --stack-name poc-alb-stack \
+            --region $AWS_DEFAULT_REGION \
+            --query "Stacks[0].Outputs[?OutputKey=='ALBDnsName'].OutputValue" \
+            --output text 2>/dev/null || echo "")
+          if [ -n "$ALB_DNS" ]; then
+            echo "✓ Test URL: http://$ALB_DNS"
+          else
+            echo "(ALB URL not available — check poc-alb-stack outputs)"
+          fi
+        fi

@@ -1,0 +1,204 @@
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Production-ready EventBridge rules with multiple targets'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: production
+  EventBusName:
+    Type: String
+    Default: custom-event-bus
+  CreateCustomBus:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+  ProjectName:
+    Type: String
+    Default: MyProject
+  Owner:
+    Type: String
+    Default: DevOps
+
+Conditions:
+  UseCustomBus: !Equals [!Ref CreateCustomBus, 'true']
+
+Resources:
+  CustomEventBus:
+    Type: AWS::Events::EventBus
+    Condition: UseCustomBus
+    Properties:
+      Name: !Sub '${EventBusName}-${Environment}'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-event-bus'
+        - Key: Environment
+          Value: !Ref Environment
+
+  EventBusPolicy:
+    Type: AWS::Events::EventBusPolicy
+    Condition: UseCustomBus
+    Properties:
+      EventBusName: !Ref CustomEventBus
+      StatementId: AllowAccountAccess
+      Statement:
+        Effect: Allow
+        Principal:
+          AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root'
+        Action:
+          - 'events:PutEvents'
+        Resource: !GetAtt CustomEventBus.Arn
+
+  TargetLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: InvokeLambda
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: 'lambda:InvokeFunction'
+                Resource: '*'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-eventbridge-role'
+        - Key: Environment
+          Value: !Ref Environment
+
+  EC2StateChangeRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Sub '${ProjectName}-${Environment}-ec2-state-change'
+      Description: Trigger on EC2 state changes
+      EventBusName: !If [UseCustomBus, !Ref CustomEventBus, 'default']
+      EventPattern:
+        source:
+          - aws.ec2
+        detail-type:
+          - EC2 Instance State-change Notification
+        detail:
+          state:
+            - running
+            - stopped
+            - terminated
+      State: ENABLED
+      Targets:
+        - Arn: !GetAtt LogGroup.Arn
+          Id: CloudWatchLogs
+
+  ScheduledRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Sub '${ProjectName}-${Environment}-scheduled-task'
+      Description: Run task every 5 minutes
+      EventBusName: !If [UseCustomBus, !Ref CustomEventBus, 'default']
+      ScheduleExpression: 'rate(5 minutes)'
+      State: ENABLED
+      Targets:
+        - Arn: !GetAtt LogGroup.Arn
+          Id: CloudWatchLogs
+
+  CustomEventRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Sub '${ProjectName}-${Environment}-custom-events'
+      Description: Process custom application events
+      EventBusName: !If [UseCustomBus, !Ref CustomEventBus, 'default']
+      EventPattern:
+        source:
+          - custom.application
+        detail-type:
+          - order.placed
+          - order.cancelled
+      State: ENABLED
+      Targets:
+        - Arn: !GetAtt LogGroup.Arn
+          Id: CloudWatchLogs
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/events/${ProjectName}-${Environment}'
+      RetentionInDays: 7
+
+  LogGroupPolicy:
+    Type: AWS::Logs::ResourcePolicy
+    Properties:
+      PolicyName: EventBridgeToCloudWatchLogs
+      PolicyDocument: !Sub |
+        {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": [
+                  "events.amazonaws.com",
+                  "delivery.logs.amazonaws.com"
+                ]
+              },
+              "Action": [
+                "logs:CreateLogStream",
+                "logs:PutLogEvents"
+              ],
+              "Resource": "${LogGroup.Arn}"
+            }
+          ]
+        }
+
+  DeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub '${ProjectName}-${Environment}-eventbridge-dlq'
+      MessageRetentionPeriod: 1209600
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-eventbridge-dlq'
+        - Key: Environment
+          Value: !Ref Environment
+
+  FailedInvocationsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${ProjectName}-${Environment}-eventbridge-failures'
+      AlarmDescription: EventBridge rule invocation failures
+      MetricName: FailedInvocations
+      Namespace: AWS/Events
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 5
+      Dimensions:
+        - Name: RuleName
+          Value: !Ref EC2StateChangeRule
+      ComparisonOperator: GreaterThanThreshold
+
+Outputs:
+  EventBusArn:
+    Description: Event bus ARN
+    Value: !If [UseCustomBus, !GetAtt CustomEventBus.Arn, !Sub 'arn:aws:events:${AWS::Region}:${AWS::AccountId}:event-bus/default']
+    Export:
+      Name: !Sub '${AWS::StackName}-EventBusArn'
+  EC2StateChangeRuleArn:
+    Description: EC2 state change rule ARN
+    Value: !GetAtt EC2StateChangeRule.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-EC2Rule'
+  ScheduledRuleArn:
+    Description: Scheduled rule ARN
+    Value: !GetAtt ScheduledRule.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-ScheduledRule'
+  DeadLetterQueueArn:
+    Description: Dead letter queue ARN
+    Value: !GetAtt DeadLetterQueue.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-DLQ'

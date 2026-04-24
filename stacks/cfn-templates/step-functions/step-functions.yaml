@@ -1,0 +1,205 @@
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Production-ready Step Functions state machine with logging'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: production
+  StateMachineName:
+    Type: String
+    Default: MyStateMachine
+  StateMachineType:
+    Type: String
+    Default: STANDARD
+    AllowedValues: [STANDARD, EXPRESS]
+  LogLevel:
+    Type: String
+    Default: ALL
+    AllowedValues: [ALL, ERROR, FATAL, OFF]
+  TracingEnabled:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+  ProjectName:
+    Type: String
+    Default: MyProject
+  Owner:
+    Type: String
+    Default: DevOps
+
+Resources:
+  StateMachineRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: states.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/CloudWatchLogsFullAccess
+        - arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess
+      Policies:
+        - PolicyName: StateMachineExecutionPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - 'lambda:InvokeFunction'
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - 'sns:Publish'
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - 'sqs:SendMessage'
+                Resource: '*'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-sfn-role'
+        - Key: Environment
+          Value: !Ref Environment
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/vendedlogs/states/${StateMachineName}-${Environment}'
+      RetentionInDays: 30
+
+  StateMachine:
+    Type: AWS::StepFunctions::StateMachine
+    Properties:
+      StateMachineName: !Sub '${StateMachineName}-${Environment}'
+      StateMachineType: !Ref StateMachineType
+      RoleArn: !GetAtt StateMachineRole.Arn
+      TracingConfiguration:
+        Enabled: !Ref TracingEnabled
+      LoggingConfiguration:
+        Level: !Ref LogLevel
+        IncludeExecutionData: true
+        Destinations:
+          - CloudWatchLogsLogGroup:
+              LogGroupArn: !GetAtt LogGroup.Arn
+      DefinitionString: !Sub |
+        {
+          "Comment": "Sample state machine",
+          "StartAt": "ProcessData",
+          "States": {
+            "ProcessData": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::lambda:invoke",
+              "Parameters": {
+                "FunctionName": "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:ProcessFunction",
+                "Payload": {
+                  "input.$": "$"
+                }
+              },
+              "Next": "CheckResult",
+              "Catch": [
+                {
+                  "ErrorEquals": ["States.ALL"],
+                  "Next": "HandleError"
+                }
+              ],
+              "Retry": [
+                {
+                  "ErrorEquals": ["States.TaskFailed"],
+                  "IntervalSeconds": 2,
+                  "MaxAttempts": 3,
+                  "BackoffRate": 2.0
+                }
+              ]
+            },
+            "CheckResult": {
+              "Type": "Choice",
+              "Choices": [
+                {
+                  "Variable": "$.status",
+                  "StringEquals": "success",
+                  "Next": "Success"
+                }
+              ],
+              "Default": "HandleError"
+            },
+            "Success": {
+              "Type": "Succeed"
+            },
+            "HandleError": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::sns:publish",
+              "Parameters": {
+                "TopicArn": "arn:aws:sns:${AWS::Region}:${AWS::AccountId}:ErrorTopic",
+                "Message": {
+                  "error.$": "$.error"
+                }
+              },
+              "Next": "Fail"
+            },
+            "Fail": {
+              "Type": "Fail",
+              "Error": "ProcessingFailed",
+              "Cause": "Data processing failed"
+            }
+          }
+        }
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-state-machine'
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Owner
+          Value: !Ref Owner
+
+  ExecutionFailedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${StateMachineName}-${Environment}-execution-failed'
+      AlarmDescription: Step Functions execution failed
+      MetricName: ExecutionsFailed
+      Namespace: AWS/States
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      Dimensions:
+        - Name: StateMachineArn
+          Value: !Ref StateMachine
+      ComparisonOperator: GreaterThanThreshold
+
+  ExecutionThrottledAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${StateMachineName}-${Environment}-execution-throttled'
+      AlarmDescription: Step Functions execution throttled
+      MetricName: ExecutionThrottled
+      Namespace: AWS/States
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      Dimensions:
+        - Name: StateMachineArn
+          Value: !Ref StateMachine
+      ComparisonOperator: GreaterThanThreshold
+
+Outputs:
+  StateMachineArn:
+    Description: State machine ARN
+    Value: !Ref StateMachine
+    Export:
+      Name: !Sub '${AWS::StackName}-StateMachineArn'
+  StateMachineName:
+    Description: State machine name
+    Value: !GetAtt StateMachine.Name
+    Export:
+      Name: !Sub '${AWS::StackName}-StateMachineName'
+  RoleArn:
+    Description: Execution role ARN
+    Value: !GetAtt StateMachineRole.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-RoleArn'

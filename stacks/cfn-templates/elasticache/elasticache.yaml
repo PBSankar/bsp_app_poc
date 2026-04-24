@@ -1,0 +1,193 @@
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Production-ready ElastiCache Redis cluster with encryption'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: production
+  VPCStackName:
+    Type: String
+    Description: VPC stack name for imports
+  ClusterName:
+    Type: String
+    Default: my-redis-cluster
+  Engine:
+    Type: String
+    Default: redis
+    AllowedValues: [redis, memcached]
+  NodeType:
+    Type: String
+    Default: cache.t3.medium
+  NumCacheNodes:
+    Type: Number
+    Default: 2
+  EngineVersion:
+    Type: String
+    Default: '7.0'
+  Port:
+    Type: Number
+    Default: 6379
+  AutomaticFailoverEnabled:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+  MultiAZEnabled:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+  SnapshotRetentionLimit:
+    Type: Number
+    Default: 7
+  SnapshotWindow:
+    Type: String
+    Default: '03:00-05:00'
+  MaintenanceWindow:
+    Type: String
+    Default: 'sun:05:00-sun:07:00'
+  ProjectName:
+    Type: String
+    Default: MyProject
+  Owner:
+    Type: String
+    Default: DevOps
+
+Resources:
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group for ElastiCache
+      VpcId:
+        Fn::ImportValue: !Sub '${VPCStackName}-VPCId'
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: !Ref Port
+          ToPort: !Ref Port
+          CidrIp: 10.0.0.0/16
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-elasticache-sg'
+        - Key: Environment
+          Value: !Ref Environment
+
+  SubnetGroup:
+    Type: AWS::ElastiCache::SubnetGroup
+    Properties:
+      Description: Subnet group for ElastiCache
+      SubnetIds:
+        - Fn::ImportValue: !Sub '${VPCStackName}-PrivateSubnet1'
+        - Fn::ImportValue: !Sub '${VPCStackName}-PrivateSubnet2'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-cache-subnet-group'
+        - Key: Environment
+          Value: !Ref Environment
+
+  ParameterGroup:
+    Type: AWS::ElastiCache::ParameterGroup
+    Properties:
+      CacheParameterGroupFamily: redis7
+      Description: Custom parameter group
+      Properties:
+        maxmemory-policy: allkeys-lru
+        timeout: '300'
+
+  ReplicationGroup:
+    Type: AWS::ElastiCache::ReplicationGroup
+    Properties:
+      ReplicationGroupId: !Sub '${ClusterName}-${Environment}'
+      ReplicationGroupDescription: !Sub 'Redis cluster for ${ProjectName}'
+      Engine: !Ref Engine
+      EngineVersion: !Ref EngineVersion
+      CacheNodeType: !Ref NodeType
+      NumCacheClusters: !Ref NumCacheNodes
+      Port: !Ref Port
+      AutomaticFailoverEnabled: !Ref AutomaticFailoverEnabled
+      MultiAZEnabled: !Ref MultiAZEnabled
+      CacheSubnetGroupName: !Ref SubnetGroup
+      SecurityGroupIds:
+        - !Ref SecurityGroup
+      CacheParameterGroupName: !Ref ParameterGroup
+      AtRestEncryptionEnabled: true
+      TransitEncryptionEnabled: true
+      SnapshotRetentionLimit: !Ref SnapshotRetentionLimit
+      SnapshotWindow: !Ref SnapshotWindow
+      PreferredMaintenanceWindow: !Ref MaintenanceWindow
+      AutoMinorVersionUpgrade: false
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-redis'
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Owner
+          Value: !Ref Owner
+
+  CPUAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${ClusterName}-${Environment}-cpu-high'
+      AlarmDescription: Redis CPU utilization high
+      MetricName: CPUUtilization
+      Namespace: AWS/ElastiCache
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 75
+      Dimensions:
+        - Name: CacheClusterId
+          Value: !Sub '${ClusterName}-${Environment}-001'
+      ComparisonOperator: GreaterThanThreshold
+
+  MemoryAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${ClusterName}-${Environment}-memory-high'
+      AlarmDescription: Redis memory usage high
+      MetricName: DatabaseMemoryUsagePercentage
+      Namespace: AWS/ElastiCache
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 80
+      Dimensions:
+        - Name: CacheClusterId
+          Value: !Sub '${ClusterName}-${Environment}-001'
+      ComparisonOperator: GreaterThanThreshold
+
+  EvictionsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${ClusterName}-${Environment}-evictions'
+      AlarmDescription: Redis evictions detected
+      MetricName: Evictions
+      Namespace: AWS/ElastiCache
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 100
+      Dimensions:
+        - Name: CacheClusterId
+          Value: !Sub '${ClusterName}-${Environment}-001'
+      ComparisonOperator: GreaterThanThreshold
+
+Outputs:
+  ReplicationGroupId:
+    Description: Replication group ID
+    Value: !Ref ReplicationGroup
+    Export:
+      Name: !Sub '${AWS::StackName}-ReplicationGroupId'
+  PrimaryEndpoint:
+    Description: Primary endpoint address
+    Value: !GetAtt ReplicationGroup.PrimaryEndPoint.Address
+    Export:
+      Name: !Sub '${AWS::StackName}-PrimaryEndpoint'
+  PrimaryPort:
+    Description: Primary endpoint port
+    Value: !GetAtt ReplicationGroup.PrimaryEndPoint.Port
+    Export:
+      Name: !Sub '${AWS::StackName}-Port'
+  SecurityGroupId:
+    Description: Security group ID
+    Value: !Ref SecurityGroup
+    Export:
+      Name: !Sub '${AWS::StackName}-SecurityGroup'

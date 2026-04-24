@@ -1,0 +1,188 @@
+
+# ============================================================================
+# Step 1: Deploy Infrastructure Pipeline
+# ============================================================================
+
+aws cloudformation deploy \
+  --stack-name poc-infra-pipeline \
+  --template-file PoC_codecommit/codepipeline.yaml \
+  --parameter-overrides \
+      ProjectName=bsp-poc \
+      Environment=test \
+      RepositoryName=aws-cloudformation-templates \
+      BranchName=master \
+      ApprovalEmail=bhavanisankar.pendem@trianz.com \
+      Ec2KeyPairName=poc-keypair \
+      AlbStackName=poc-alb-stack \
+      EcrStackName=poc-ecr-stack \
+      EksStackName=poc-eks-stack \
+      ProdAlbStackName=poc-prod-alb-stack \
+      AppName=app \
+  --capabilities CAPABILITY_NAMED_IAM \
+  --region us-east-1
+
+# ============================================================================
+# Step 2: Push code to trigger infra pipeline, then approve ApprovalToApply
+# ============================================================================
+
+git push origin master
+
+# ============================================================================
+# Step 3: Deploy App Pipeline (after infra pipeline Apply completes)
+# NOTE: AppName=app must match the infra pipeline's AppName for ECR repo name
+#       ECR repo name = ${ProjectName}-${AppName}-${Environment} = bsp-poc-app-test
+# ============================================================================
+
+aws cloudformation deploy \
+  --stack-name poc-app-pipeline \
+  --template-file PoC_codecommit/app-pipeline/app-pipeline.yaml \
+  --parameter-overrides \
+      ProjectName=bsp-poc \
+      Environment=test \
+      AppName=app \
+      RepositoryName=aws-cloudformation-templates \
+      BranchName=master \
+      EcsStackName=poc-ecs-stack \
+      AlbStackName=poc-alb-stack \
+      EcrStackName=poc-ecr-stack \
+      EksStackName=poc-eks-stack \
+      AppDockerfilePath=poc-app \
+      ApprovalEmail=bhavanisankar.pendem@trianz.com \
+  --capabilities CAPABILITY_NAMED_IAM \
+  --region us-east-1
+
+# ============================================================================
+# Step 4: Grant EKS access to app pipeline CodeBuild role
+# NOTE: The role name is ${ProjectName}-${AppName}-codebuild-role = bsp-poc-app-codebuild-role
+# ============================================================================
+
+# Auto-fetch EKS cluster name from stack output
+EKS_CLUSTER=$(aws cloudformation describe-stacks \
+  --stack-name poc-eks-stack \
+  --region us-east-1 \
+  --query "Stacks[0].Outputs[?OutputKey=='ClusterName'].OutputValue" \
+  --output text)
+echo "EKS Cluster: $EKS_CLUSTER"
+
+# Auto-fetch the app pipeline CodeBuild role ARN
+CODEBUILD_ROLE_ARN=$(aws iam get-role \
+  --role-name bsp-poc-app-codebuild-role \
+  --query "Role.Arn" \
+  --output text)
+echo "CodeBuild Role: $CODEBUILD_ROLE_ARN"
+
+# Enable API authentication mode
+aws eks update-cluster-config \
+  --name $EKS_CLUSTER \
+  --region us-east-1 \
+  --access-config authenticationMode=API_AND_CONFIG_MAP
+
+# Wait for the update to complete
+echo "Waiting 30 seconds for cluster config update..."
+sleep 30
+
+# Create access entry for the app pipeline CodeBuild role
+aws eks create-access-entry \
+  --cluster-name $EKS_CLUSTER \
+  --principal-arn $CODEBUILD_ROLE_ARN \
+  --region us-east-1
+
+# Associate cluster admin policy
+aws eks associate-access-policy \
+  --cluster-name $EKS_CLUSTER \
+  --principal-arn $CODEBUILD_ROLE_ARN \
+  --policy-arn arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy \
+  --access-scope type=cluster \
+  --region us-east-1
+
+echo "EKS access granted to $CODEBUILD_ROLE_ARN"
+
+# ============================================================================
+# Step 5: Push code to trigger app pipeline
+# ============================================================================
+
+git push origin master
+
+# ============================================================================
+# Useful commands
+# ============================================================================
+
+# Get Test URL (ECS ALB)
+aws cloudformation describe-stacks \
+  --stack-name poc-alb-stack \
+  --query "Stacks[0].Outputs[?OutputKey=='ALBDnsName'].OutputValue" \
+  --output text --region us-east-1
+
+# Get EKS cluster name (auto-fetch)
+EKS_CLUSTER=$(aws cloudformation describe-stacks \
+  --stack-name poc-eks-stack --region us-east-1 \
+  --query "Stacks[0].Outputs[?OutputKey=='ClusterName'].OutputValue" --output text)
+
+# Get EKS kubeconfig
+aws eks update-kubeconfig --name $EKS_CLUSTER --region us-east-1
+
+# Get Production URL (EKS NLB)
+kubectl get svc app-svc -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'
+
+# Get CloudWatch Dashboard URL
+aws cloudformation describe-stacks \
+  --stack-name poc-cw-stack \
+  --query "Stacks[0].Outputs[?OutputKey=='DashboardUrl'].OutputValue" \
+  --output text --region us-east-1
+
+# ============================================================================
+# Demo: Release a new version
+# ============================================================================
+
+# Edit poc-app/app.py — change version, features, or look & feel
+# Change version
+APP_VERSION = os.getenv("APP_VERSION", "3.0.0")
+
+# Toggle features
+FEATURES = {
+    "dashboard": True,
+    "notifications": True,
+    "dark-mode": True,
+    "ai-assistant": True,    # ← add new feature
+}
+
+# Then:
+git add poc-app/app.py
+git commit -m "feat: v3.0 - add ai-assistant feature"
+git push origin master
+# Pipeline auto-triggers → approve Test → approve Prod
+
+# ============================================================================
+# Manual Teardown (if pipeline Destroy stage fails)
+# ============================================================================
+
+aws cloudformation delete-stack --stack-name poc-eks-stack --region us-east-1
+aws cloudformation wait stack-delete-complete --stack-name poc-eks-stack --region us-east-1
+
+aws cloudformation delete-stack --stack-name poc-cw-stack --region us-east-1
+aws cloudformation wait stack-delete-complete --stack-name poc-cw-stack --region us-east-1
+
+aws cloudformation delete-stack --stack-name poc-ecs-stack --region us-east-1
+aws cloudformation wait stack-delete-complete --stack-name poc-ecs-stack --region us-east-1
+
+aws cloudformation delete-stack --stack-name poc-prod-alb-stack --region us-east-1
+aws cloudformation wait stack-delete-complete --stack-name poc-prod-alb-stack --region us-east-1
+
+aws cloudformation delete-stack --stack-name poc-alb-stack --region us-east-1
+aws cloudformation wait stack-delete-complete --stack-name poc-alb-stack --region us-east-1
+
+aws cloudformation delete-stack --stack-name poc-ec2-stack --region us-east-1
+aws cloudformation wait stack-delete-complete --stack-name poc-ec2-stack --region us-east-1
+
+aws cloudformation delete-stack --stack-name poc-ecr-stack --region us-east-1
+aws cloudformation wait stack-delete-complete --stack-name poc-ecr-stack --region us-east-1
+
+aws cloudformation delete-stack --stack-name poc-vpc-stack --region us-east-1
+aws cloudformation wait stack-delete-complete --stack-name poc-vpc-stack --region us-east-1
+
+# Delete pipeline stacks last
+aws cloudformation delete-stack --stack-name poc-app-pipeline --region us-east-1
+aws cloudformation wait stack-delete-complete --stack-name poc-app-pipeline --region us-east-1
+
+aws cloudformation delete-stack --stack-name poc-infra-pipeline --region us-east-1
+aws cloudformation wait stack-delete-complete --stack-name poc-infra-pipeline --region us-east-1

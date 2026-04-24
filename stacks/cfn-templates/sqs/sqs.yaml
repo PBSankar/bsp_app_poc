@@ -1,0 +1,206 @@
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Production-ready SQS queues with DLQ and encryption'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: production
+  EnableEncryption:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+  KMSKeyId:
+    Type: String
+    Description: KMS key ID for encryption
+    Default: ''
+  MessageRetentionPeriod:
+    Type: Number
+    Default: 345600
+    Description: Message retention in seconds (4 days)
+  VisibilityTimeout:
+    Type: Number
+    Default: 30
+    Description: Visibility timeout in seconds
+  MaxReceiveCount:
+    Type: Number
+    Default: 3
+    Description: Max receives before moving to DLQ
+  ProjectName:
+    Type: String
+    Default: MyProject
+  Owner:
+    Type: String
+    Default: DevOps
+
+Conditions:
+  HasKMSKey: !Not [!Equals [!Ref KMSKeyId, '']]
+  UseEncryption: !And
+    - !Equals [!Ref EnableEncryption, 'true']
+    - !Condition HasKMSKey
+
+Resources:
+  StandardQueueDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub '${ProjectName}-${Environment}-standard-dlq'
+      MessageRetentionPeriod: 1209600
+      KmsMasterKeyId: !If [UseEncryption, !Ref KMSKeyId, !Ref AWS::NoValue]
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-standard-dlq'
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Owner
+          Value: !Ref Owner
+
+  StandardQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub '${ProjectName}-${Environment}-standard-queue'
+      MessageRetentionPeriod: !Ref MessageRetentionPeriod
+      VisibilityTimeout: !Ref VisibilityTimeout
+      KmsMasterKeyId: !If [UseEncryption, !Ref KMSKeyId, !Ref AWS::NoValue]
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt StandardQueueDLQ.Arn
+        maxReceiveCount: !Ref MaxReceiveCount
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-standard-queue'
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Owner
+          Value: !Ref Owner
+
+  FifoQueueDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub '${ProjectName}-${Environment}-fifo-dlq.fifo'
+      FifoQueue: true
+      ContentBasedDeduplication: true
+      MessageRetentionPeriod: 1209600
+      KmsMasterKeyId: !If [UseEncryption, !Ref KMSKeyId, !Ref AWS::NoValue]
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-fifo-dlq'
+        - Key: Environment
+          Value: !Ref Environment
+
+  FifoQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub '${ProjectName}-${Environment}-fifo-queue.fifo'
+      FifoQueue: true
+      ContentBasedDeduplication: true
+      MessageRetentionPeriod: !Ref MessageRetentionPeriod
+      VisibilityTimeout: !Ref VisibilityTimeout
+      KmsMasterKeyId: !If [UseEncryption, !Ref KMSKeyId, !Ref AWS::NoValue]
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt FifoQueueDLQ.Arn
+        maxReceiveCount: !Ref MaxReceiveCount
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-fifo-queue'
+        - Key: Environment
+          Value: !Ref Environment
+
+  HighThroughputFifoQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub '${ProjectName}-${Environment}-high-throughput.fifo'
+      FifoQueue: true
+      FifoThroughputLimit: perMessageGroupId
+      DeduplicationScope: messageGroup
+      ContentBasedDeduplication: true
+      MessageRetentionPeriod: !Ref MessageRetentionPeriod
+      VisibilityTimeout: !Ref VisibilityTimeout
+      KmsMasterKeyId: !If [UseEncryption, !Ref KMSKeyId, !Ref AWS::NoValue]
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-high-throughput-fifo'
+        - Key: Environment
+          Value: !Ref Environment
+
+  StandardQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues:
+        - !Ref StandardQueue
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowSNSPublish
+            Effect: Allow
+            Principal:
+              Service: sns.amazonaws.com
+            Action: 'sqs:SendMessage'
+            Resource: !GetAtt StandardQueue.Arn
+          - Sid: AllowAccountAccess
+            Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root'
+            Action:
+              - 'sqs:SendMessage'
+              - 'sqs:ReceiveMessage'
+              - 'sqs:DeleteMessage'
+              - 'sqs:GetQueueAttributes'
+            Resource: !GetAtt StandardQueue.Arn
+
+  DLQAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${ProjectName}-${Environment}-dlq-messages'
+      AlarmDescription: Messages in dead letter queue
+      MetricName: ApproximateNumberOfMessagesVisible
+      Namespace: AWS/SQS
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt StandardQueueDLQ.QueueName
+      ComparisonOperator: GreaterThanThreshold
+
+  QueueDepthAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${ProjectName}-${Environment}-queue-depth'
+      AlarmDescription: Queue depth is too high
+      MetricName: ApproximateNumberOfMessagesVisible
+      Namespace: AWS/SQS
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 1000
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt StandardQueue.QueueName
+      ComparisonOperator: GreaterThanThreshold
+
+Outputs:
+  StandardQueueUrl:
+    Description: Standard queue URL
+    Value: !Ref StandardQueue
+    Export:
+      Name: !Sub '${AWS::StackName}-StandardQueueUrl'
+  StandardQueueArn:
+    Description: Standard queue ARN
+    Value: !GetAtt StandardQueue.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-StandardQueueArn'
+  FifoQueueUrl:
+    Description: FIFO queue URL
+    Value: !Ref FifoQueue
+    Export:
+      Name: !Sub '${AWS::StackName}-FifoQueueUrl'
+  FifoQueueArn:
+    Description: FIFO queue ARN
+    Value: !GetAtt FifoQueue.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-FifoQueueArn'
+  HighThroughputFifoQueueUrl:
+    Description: High throughput FIFO queue URL
+    Value: !Ref HighThroughputFifoQueue
+    Export:
+      Name: !Sub '${AWS::StackName}-HighThroughputQueueUrl'

@@ -1,0 +1,110 @@
+{
+  "pipeline": [
+    { "ParameterKey": "ProjectName",    "ParameterValue": "bsp-poc" },
+    { "ParameterKey": "Environment",    "ParameterValue": "development" },
+    { "ParameterKey": "RepositoryName", "ParameterValue": "aws-cloudformation-templates" },
+    { "ParameterKey": "BranchName",     "ParameterValue": "main" },
+    { "ParameterKey": "ApprovalEmail",  "ParameterValue": "devops@example.com" },
+    { "ParameterKey": "VpcStackName",   "ParameterValue": "poc-vpc-stack" },
+    { "ParameterKey": "Ec2StackName",   "ParameterValue": "poc-ec2-stack" },
+    { "ParameterKey": "EcsStackName",   "ParameterValue": "poc-ecs-stack" },
+    { "ParameterKey": "CwStackName",    "ParameterValue": "poc-cw-stack" },
+    { "ParameterKey": "AlbStackName",   "ParameterValue": "poc-alb-stack" },
+    { "ParameterKey": "EcrStackName",   "ParameterValue": "poc-ecr-stack" },
+    { "ParameterKey": "EksStackName",   "ParameterValue": "poc-eks-stack" },
+    { "ParameterKey": "ProdAlbStackName","ParameterValue": "poc-prod-alb-stack" },
+    { "ParameterKey": "AppName",        "ParameterValue": "my-app" },
+    { "ParameterKey": "Ec2KeyPairName", "ParameterValue": "poc-keypair" }
+  ],
+  "vpc": [
+    { "ParameterKey": "Environment",        "ParameterValue": "development" },
+    { "ParameterKey": "ProjectName",        "ParameterValue": "bsp-poc" },
+    { "ParameterKey": "VpcCIDR",            "ParameterValue": "10.0.0.0/16" },
+    { "ParameterKey": "PublicSubnet1CIDR",  "ParameterValue": "10.0.1.0/24" },
+    { "ParameterKey": "PublicSubnet2CIDR",  "ParameterValue": "10.0.2.0/24" },
+    { "ParameterKey": "PrivateSubnet1CIDR", "ParameterValue": "10.0.10.0/24" },
+    { "ParameterKey": "PrivateSubnet2CIDR", "ParameterValue": "10.0.11.0/24" },
+    { "ParameterKey": "Owner",              "ParameterValue": "DevOps" }
+  ],
+  "ec2": [
+    { "ParameterKey": "Environment",     "ParameterValue": "development" },
+    { "ParameterKey": "ProjectName",     "ParameterValue": "bsp-poc" },
+    { "ParameterKey": "VPCStackName",    "ParameterValue": "poc-vpc-stack" },
+    { "ParameterKey": "InstanceType",    "ParameterValue": "t3.micro" },
+    { "ParameterKey": "KeyName",         "ParameterValue": "poc-keypair" },
+    { "ParameterKey": "MinSize",         "ParameterValue": "1" },
+    { "ParameterKey": "MaxSize",         "ParameterValue": "2" },
+    { "ParameterKey": "DesiredCapacity", "ParameterValue": "1" },
+    { "ParameterKey": "VolumeSize",      "ParameterValue": "30" },
+    { "ParameterKey": "Owner",           "ParameterValue": "DevOps" }
+  ],
+  "ecs": [
+    { "ParameterKey": "Environment",    "ParameterValue": "development" },
+    { "ParameterKey": "ProjectName",    "ParameterValue": "bsp-poc" },
+    { "ParameterKey": "VPCStackName",   "ParameterValue": "poc-vpc-stack" },
+    { "ParameterKey": "AlbStackName",   "ParameterValue": "poc-alb-stack" },
+    { "ParameterKey": "ClusterName",    "ParameterValue": "poc-ecs-cluster" },
+    { "ParameterKey": "ServiceName",    "ParameterValue": "poc-service" },
+    { "ParameterKey": "ContainerImage", "ParameterValue": "nginx:latest" },
+    { "ParameterKey": "ContainerPort",  "ParameterValue": "80" },
+    { "ParameterKey": "TaskCPU",        "ParameterValue": "256" },
+    { "ParameterKey": "TaskMemory",     "ParameterValue": "512" },
+    { "ParameterKey": "DesiredCount",   "ParameterValue": "1" },
+    { "ParameterKey": "MinCapacity",    "ParameterValue": "1" },
+    { "ParameterKey": "MaxCapacity",    "ParameterValue": "2" },
+    { "ParameterKey": "Owner",          "ParameterValue": "DevOps" }
+  ],
+  "alb": [
+    { "ParameterKey": "Environment",    "ParameterValue": "development" },
+    { "ParameterKey": "ProjectName",    "ParameterValue": "bsp-poc" },
+    { "ParameterKey": "VPCStackName",   "ParameterValue": "poc-vpc-stack" },
+    { "ParameterKey": "ContainerPort",  "ParameterValue": "80" },
+    { "ParameterKey": "HealthCheckPath","ParameterValue": "/" }
+  ],
+  "ecr": [
+    { "ParameterKey": "Environment",         "ParameterValue": "development" },
+    { "ParameterKey": "ProjectName",         "ParameterValue": "bsp-poc" },
+    { "ParameterKey": "AppName",             "ParameterValue": "my-app" },
+    { "ParameterKey": "ImageRetentionCount", "ParameterValue": "10" }
+  ],
+  "cloudwatch": [
+    { "ParameterKey": "Environment",  "ParameterValue": "development" },
+    { "ParameterKey": "ProjectName",  "ParameterValue": "bsp-poc" },
+    { "ParameterKey": "Ec2StackName", "ParameterValue": "poc-ec2-stack" },
+    { "ParameterKey": "EcsStackName", "ParameterValue": "poc-ecs-stack" },
+    { "ParameterKey": "EksStackName", "ParameterValue": "poc-eks-stack" },
+    { "ParameterKey": "AlarmEmail",   "ParameterValue": "devops@example.com" }
+  ],
+  "eks": [
+    { "ParameterKey": "Environment",        "ParameterValue": "production" },
+    { "ParameterKey": "ProjectName",        "ParameterValue": "bsp-poc" },
+    { "ParameterKey": "VPCStackName",       "ParameterValue": "poc-vpc-stack" },
+    { "ParameterKey": "ClusterName",        "ParameterValue": "bsp-poc-eks-cluster" },
+    { "ParameterKey": "KubernetesVersion",  "ParameterValue": "1.28" },
+    { "ParameterKey": "NodeInstanceType",   "ParameterValue": "t3.medium" },
+    { "ParameterKey": "NodeGroupMinSize",   "ParameterValue": "2" },
+    { "ParameterKey": "NodeGroupMaxSize",   "ParameterValue": "6" },
+    { "ParameterKey": "NodeGroupDesiredSize","ParameterValue": "3" },
+    { "ParameterKey": "Owner",              "ParameterValue": "DevOps" }
+  ],
+  "prod-alb": [
+    { "ParameterKey": "Environment",    "ParameterValue": "production" },
+    { "ParameterKey": "ProjectName",    "ParameterValue": "bsp-poc" },
+    { "ParameterKey": "VPCStackName",   "ParameterValue": "poc-vpc-stack" },
+    { "ParameterKey": "ContainerPort",  "ParameterValue": "80" },
+    { "ParameterKey": "HealthCheckPath","ParameterValue": "/" }
+  ],
+  "app-pipeline": [
+    { "ParameterKey": "ProjectName",      "ParameterValue": "bsp-poc" },
+    { "ParameterKey": "Environment",      "ParameterValue": "development" },
+    { "ParameterKey": "AppName",          "ParameterValue": "my-app" },
+    { "ParameterKey": "RepositoryName",   "ParameterValue": "aws-cloudformation-templates" },
+    { "ParameterKey": "BranchName",       "ParameterValue": "main" },
+    { "ParameterKey": "EcsStackName",     "ParameterValue": "poc-ecs-stack" },
+    { "ParameterKey": "AlbStackName",     "ParameterValue": "poc-alb-stack" },
+    { "ParameterKey": "EcrStackName",     "ParameterValue": "poc-ecr-stack" },
+    { "ParameterKey": "EksStackName",     "ParameterValue": "poc-eks-stack" },
+    { "ParameterKey": "AppDockerfilePath","ParameterValue": "app" },
+    { "ParameterKey": "ApprovalEmail",    "ParameterValue": "devops@example.com" }
+  ]
+}

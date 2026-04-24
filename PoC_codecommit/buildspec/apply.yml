@@ -1,0 +1,329 @@
+version: 0.2
+
+env:
+  variables:
+    CFN_TEMPLATES_PATH: "stacks/cfn-templates"
+
+phases:
+  install:
+    commands:
+      - echo "--- Apply Stage ---"
+
+  pre_build:
+    commands:
+      - echo "Syncing templates to s3://$TEMPLATES_BUCKET ..."
+      - |
+        aws s3 sync $CFN_TEMPLATES_PATH s3://$TEMPLATES_BUCKET/cfn-templates \
+          --region $AWS_DEFAULT_REGION --exclude "*" --include "*.yaml" --delete
+
+  build:
+    commands:
+      # ── 1. Deploy ECR ────────────────────────────────────────────────────────
+      - |
+        echo "Deploying ECR stack ..."
+        STATUS=$(aws cloudformation describe-stacks --stack-name $ECR_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo "DOES_NOT_EXIST")
+        case $STATUS in
+          ROLLBACK_COMPLETE|ROLLBACK_FAILED|CREATE_FAILED|REVIEW_IN_PROGRESS)
+            echo "Stack $ECR_STACK_NAME is in $STATUS - deleting ..."
+            aws cloudformation delete-stack --stack-name $ECR_STACK_NAME --region $AWS_DEFAULT_REGION
+            aws cloudformation wait stack-delete-complete --stack-name $ECR_STACK_NAME --region $AWS_DEFAULT_REGION
+            STATUS="DOES_NOT_EXIST"
+            ;;
+        esac
+        if [ "$STATUS" = "DOES_NOT_EXIST" ]; then
+          OPERATION="create-stack"; WAIT_CMD="stack-create-complete"
+        else
+          OPERATION="update-stack"; WAIT_CMD="stack-update-complete"
+        fi
+        OUTPUT=$(aws cloudformation $OPERATION \
+          --stack-name $ECR_STACK_NAME \
+          --template-url https://$TEMPLATES_BUCKET.s3.$AWS_DEFAULT_REGION.amazonaws.com/cfn-templates/ecr/ecr.yaml \
+          --parameters \
+            ParameterKey=Environment,ParameterValue=$ENVIRONMENT \
+            ParameterKey=ProjectName,ParameterValue=$PROJECT_NAME \
+            ParameterKey=AppName,ParameterValue=$APP_NAME \
+          --capabilities CAPABILITY_NAMED_IAM \
+          --region $AWS_DEFAULT_REGION \
+          --tags Key=Environment,Value=$ENVIRONMENT Key=ManagedBy,Value=CodePipeline \
+          2>&1) || true
+        echo "$OUTPUT"
+        if echo "$OUTPUT" | grep -q "No updates are to be performed"; then
+          echo "✓ $ECR_STACK_NAME - no changes, skipping wait"
+        else
+          aws cloudformation wait $WAIT_CMD --stack-name $ECR_STACK_NAME --region $AWS_DEFAULT_REGION
+          echo "✓ $ECR_STACK_NAME deployed"
+        fi
+
+      # ── 2. Deploy VPC ───────────────────────────────────────────────────────
+      - |
+        echo "Deploying VPC stack ..."
+        STATUS=$(aws cloudformation describe-stacks --stack-name $VPC_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo "DOES_NOT_EXIST")
+        case $STATUS in
+          ROLLBACK_COMPLETE|ROLLBACK_FAILED|CREATE_FAILED|REVIEW_IN_PROGRESS)
+            echo "Stack $VPC_STACK_NAME is in $STATUS - deleting ..."
+            aws cloudformation delete-stack --stack-name $VPC_STACK_NAME --region $AWS_DEFAULT_REGION
+            aws cloudformation wait stack-delete-complete --stack-name $VPC_STACK_NAME --region $AWS_DEFAULT_REGION
+            STATUS="DOES_NOT_EXIST"
+            ;;
+        esac
+        if [ "$STATUS" = "DOES_NOT_EXIST" ]; then
+          OPERATION="create-stack"; WAIT_CMD="stack-create-complete"
+        else
+          OPERATION="update-stack"; WAIT_CMD="stack-update-complete"
+        fi
+        echo "Running $OPERATION for $VPC_STACK_NAME ..."
+        OUTPUT=$(aws cloudformation $OPERATION \
+          --stack-name $VPC_STACK_NAME \
+          --template-url https://$TEMPLATES_BUCKET.s3.$AWS_DEFAULT_REGION.amazonaws.com/cfn-templates/vpc/vpc.yaml \
+          --parameters \
+            ParameterKey=Environment,ParameterValue=$ENVIRONMENT \
+            ParameterKey=ProjectName,ParameterValue=$PROJECT_NAME \
+            ParameterKey=VpcCIDR,ParameterValue=10.0.0.0/16 \
+            ParameterKey=PublicSubnet1CIDR,ParameterValue=10.0.1.0/24 \
+            ParameterKey=PublicSubnet2CIDR,ParameterValue=10.0.2.0/24 \
+            ParameterKey=PrivateSubnet1CIDR,ParameterValue=10.0.10.0/24 \
+            ParameterKey=PrivateSubnet2CIDR,ParameterValue=10.0.11.0/24 \
+          --capabilities CAPABILITY_NAMED_IAM \
+          --region $AWS_DEFAULT_REGION \
+          --tags Key=Environment,Value=$ENVIRONMENT Key=ManagedBy,Value=CodePipeline \
+          2>&1) || true
+        echo "$OUTPUT"
+        if echo "$OUTPUT" | grep -q "No updates are to be performed"; then
+          echo "✓ $VPC_STACK_NAME - no changes, skipping wait"
+        else
+          aws cloudformation wait $WAIT_CMD --stack-name $VPC_STACK_NAME --region $AWS_DEFAULT_REGION
+          echo "✓ $VPC_STACK_NAME deployed"
+        fi
+        aws cloudformation describe-stacks --stack-name $VPC_STACK_NAME \
+          --region $AWS_DEFAULT_REGION --query "Stacks[0].Outputs" --output table
+
+      # ── 3. Deploy ALB ───────────────────────────────────────────────────────
+      - |
+        echo "Deploying ALB stack ..."
+        STATUS=$(aws cloudformation describe-stacks --stack-name $ALB_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo "DOES_NOT_EXIST")
+        case $STATUS in
+          ROLLBACK_COMPLETE|ROLLBACK_FAILED|CREATE_FAILED|REVIEW_IN_PROGRESS)
+            echo "Stack $ALB_STACK_NAME is in $STATUS - deleting ..."
+            aws cloudformation delete-stack --stack-name $ALB_STACK_NAME --region $AWS_DEFAULT_REGION
+            aws cloudformation wait stack-delete-complete --stack-name $ALB_STACK_NAME --region $AWS_DEFAULT_REGION
+            STATUS="DOES_NOT_EXIST"
+            ;;
+        esac
+        if [ "$STATUS" = "DOES_NOT_EXIST" ]; then
+          OPERATION="create-stack"; WAIT_CMD="stack-create-complete"
+        else
+          OPERATION="update-stack"; WAIT_CMD="stack-update-complete"
+        fi
+        OUTPUT=$(aws cloudformation $OPERATION \
+          --stack-name $ALB_STACK_NAME \
+          --template-url https://$TEMPLATES_BUCKET.s3.$AWS_DEFAULT_REGION.amazonaws.com/cfn-templates/alb/alb.yaml \
+          --parameters \
+            ParameterKey=Environment,ParameterValue=$ENVIRONMENT \
+            ParameterKey=ProjectName,ParameterValue=$PROJECT_NAME \
+            ParameterKey=VPCStackName,ParameterValue=$VPC_STACK_NAME \
+          --capabilities CAPABILITY_NAMED_IAM \
+          --region $AWS_DEFAULT_REGION \
+          --tags Key=Environment,Value=$ENVIRONMENT Key=ManagedBy,Value=CodePipeline \
+          2>&1) || true
+        echo "$OUTPUT"
+        if echo "$OUTPUT" | grep -q "No updates are to be performed"; then
+          echo "✓ $ALB_STACK_NAME - no changes, skipping wait"
+        else
+          aws cloudformation wait $WAIT_CMD --stack-name $ALB_STACK_NAME --region $AWS_DEFAULT_REGION
+          echo "✓ $ALB_STACK_NAME deployed"
+        fi
+        aws cloudformation describe-stacks --stack-name $ALB_STACK_NAME \
+          --region $AWS_DEFAULT_REGION --query "Stacks[0].Outputs" --output table
+
+      # ── 4. Deploy EC2 ───────────────────────────────────────────────────────
+      - |
+        echo "Deploying EC2 stack ..."
+        STATUS=$(aws cloudformation describe-stacks --stack-name $EC2_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo "DOES_NOT_EXIST")
+        case $STATUS in
+          ROLLBACK_COMPLETE|ROLLBACK_FAILED|CREATE_FAILED|REVIEW_IN_PROGRESS)
+            echo "Stack $EC2_STACK_NAME is in $STATUS - deleting ..."
+            aws cloudformation delete-stack --stack-name $EC2_STACK_NAME --region $AWS_DEFAULT_REGION
+            aws cloudformation wait stack-delete-complete --stack-name $EC2_STACK_NAME --region $AWS_DEFAULT_REGION
+            STATUS="DOES_NOT_EXIST"
+            ;;
+        esac
+        if [ "$STATUS" = "DOES_NOT_EXIST" ]; then
+          OPERATION="create-stack"; WAIT_CMD="stack-create-complete"
+        else
+          OPERATION="update-stack"; WAIT_CMD="stack-update-complete"
+        fi
+        echo "Running $OPERATION for $EC2_STACK_NAME ..."
+        OUTPUT=$(aws cloudformation $OPERATION \
+          --stack-name $EC2_STACK_NAME \
+          --template-url https://$TEMPLATES_BUCKET.s3.$AWS_DEFAULT_REGION.amazonaws.com/cfn-templates/ec2/ec2_simple.yaml \
+          --parameters \
+            ParameterKey=Environment,ParameterValue=$ENVIRONMENT \
+            ParameterKey=ProjectName,ParameterValue=$PROJECT_NAME \
+            ParameterKey=VPCStackName,ParameterValue=$VPC_STACK_NAME \
+            ParameterKey=InstanceType,ParameterValue=t3.medium \
+            ParameterKey=KeyName,ParameterValue=$EC2_KEY_PAIR \
+            ParameterKey=MinSize,ParameterValue=1 \
+            ParameterKey=MaxSize,ParameterValue=2 \
+            ParameterKey=DesiredCapacity,ParameterValue=1 \
+          --capabilities CAPABILITY_NAMED_IAM \
+          --region $AWS_DEFAULT_REGION \
+          --tags Key=Environment,Value=$ENVIRONMENT Key=ManagedBy,Value=CodePipeline \
+          2>&1) || true
+        echo "$OUTPUT"
+        if echo "$OUTPUT" | grep -q "No updates are to be performed"; then
+          echo "✓ $EC2_STACK_NAME - no changes, skipping wait"
+        else
+          aws cloudformation wait $WAIT_CMD --stack-name $EC2_STACK_NAME --region $AWS_DEFAULT_REGION
+          echo "✓ $EC2_STACK_NAME deployed"
+        fi
+        aws cloudformation describe-stacks --stack-name $EC2_STACK_NAME \
+          --region $AWS_DEFAULT_REGION --query "Stacks[0].Outputs" --output table
+
+      # ── 5. Deploy ECS ───────────────────────────────────────────────────────
+      - |
+        echo "Deploying ECS stack ..."
+        STATUS=$(aws cloudformation describe-stacks --stack-name $ECS_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo "DOES_NOT_EXIST")
+        case $STATUS in
+          ROLLBACK_COMPLETE|ROLLBACK_FAILED|CREATE_FAILED|REVIEW_IN_PROGRESS)
+            echo "Stack $ECS_STACK_NAME is in $STATUS - deleting ..."
+            aws cloudformation delete-stack --stack-name $ECS_STACK_NAME --region $AWS_DEFAULT_REGION
+            aws cloudformation wait stack-delete-complete --stack-name $ECS_STACK_NAME --region $AWS_DEFAULT_REGION
+            STATUS="DOES_NOT_EXIST"
+            ;;
+        esac
+        if [ "$STATUS" = "DOES_NOT_EXIST" ]; then
+          OPERATION="create-stack"; WAIT_CMD="stack-create-complete"
+        else
+          OPERATION="update-stack"; WAIT_CMD="stack-update-complete"
+        fi
+        echo "Running $OPERATION for $ECS_STACK_NAME ..."
+        OUTPUT=$(aws cloudformation $OPERATION \
+          --stack-name $ECS_STACK_NAME \
+          --template-url https://$TEMPLATES_BUCKET.s3.$AWS_DEFAULT_REGION.amazonaws.com/cfn-templates/ecs/ecs.yaml \
+          --parameters \
+            ParameterKey=Environment,ParameterValue=$ENVIRONMENT \
+            ParameterKey=ProjectName,ParameterValue=$PROJECT_NAME \
+            ParameterKey=VPCStackName,ParameterValue=$VPC_STACK_NAME \
+            ParameterKey=ClusterName,ParameterValue=$PROJECT_NAME-ecs-cluster \
+            ParameterKey=ServiceName,ParameterValue=$PROJECT_NAME-service \
+            ParameterKey=ContainerImage,ParameterValue=nginx:latest \
+            ParameterKey=ContainerPort,ParameterValue=80 \
+            ParameterKey=TaskCPU,ParameterValue=256 \
+            ParameterKey=TaskMemory,ParameterValue=512 \
+            ParameterKey=DesiredCount,ParameterValue=1 \
+            ParameterKey=AlbStackName,ParameterValue=$ALB_STACK_NAME \
+          --capabilities CAPABILITY_NAMED_IAM \
+          --region $AWS_DEFAULT_REGION \
+          --tags Key=Environment,Value=$ENVIRONMENT Key=ManagedBy,Value=CodePipeline \
+          2>&1) || true
+        echo "$OUTPUT"
+        if echo "$OUTPUT" | grep -q "No updates are to be performed"; then
+          echo "✓ $ECS_STACK_NAME - no changes, skipping wait"
+        else
+          aws cloudformation wait $WAIT_CMD --stack-name $ECS_STACK_NAME --region $AWS_DEFAULT_REGION
+          echo "✓ $ECS_STACK_NAME deployed"
+        fi
+        aws cloudformation describe-stacks --stack-name $ECS_STACK_NAME \
+          --region $AWS_DEFAULT_REGION --query "Stacks[0].Outputs" --output table
+
+      # ── 6. Deploy CloudWatch ─────────────────────────────────────────────────
+      - |
+        echo "Deploying CloudWatch stack ..."
+        STATUS=$(aws cloudformation describe-stacks --stack-name $CW_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo "DOES_NOT_EXIST")
+        case $STATUS in
+          ROLLBACK_COMPLETE|ROLLBACK_FAILED|CREATE_FAILED|REVIEW_IN_PROGRESS)
+            echo "Stack $CW_STACK_NAME is in $STATUS - deleting ..."
+            aws cloudformation delete-stack --stack-name $CW_STACK_NAME --region $AWS_DEFAULT_REGION
+            aws cloudformation wait stack-delete-complete --stack-name $CW_STACK_NAME --region $AWS_DEFAULT_REGION
+            STATUS="DOES_NOT_EXIST"
+            ;;
+        esac
+        if [ "$STATUS" = "DOES_NOT_EXIST" ]; then
+          OPERATION="create-stack"; WAIT_CMD="stack-create-complete"
+        else
+          OPERATION="update-stack"; WAIT_CMD="stack-update-complete"
+        fi
+        echo "Running $OPERATION for $CW_STACK_NAME ..."
+        OUTPUT=$(aws cloudformation $OPERATION \
+          --stack-name $CW_STACK_NAME \
+          --template-url https://$TEMPLATES_BUCKET.s3.$AWS_DEFAULT_REGION.amazonaws.com/cfn-templates/cloudwatch/cloudwatch.yaml \
+          --parameters \
+            ParameterKey=Environment,ParameterValue=$ENVIRONMENT \
+            ParameterKey=ProjectName,ParameterValue=$PROJECT_NAME \
+            ParameterKey=Ec2StackName,ParameterValue=$EC2_STACK_NAME \
+            ParameterKey=EcsStackName,ParameterValue=$ECS_STACK_NAME \
+            ParameterKey=EksStackName,ParameterValue=$EKS_STACK_NAME \
+            ParameterKey=AlbStackName,ParameterValue=$ALB_STACK_NAME \
+            ParameterKey=VpcStackName,ParameterValue=$VPC_STACK_NAME \
+          --capabilities CAPABILITY_NAMED_IAM \
+          --region $AWS_DEFAULT_REGION \
+          --tags Key=Environment,Value=$ENVIRONMENT Key=ManagedBy,Value=CodePipeline \
+          2>&1) || true
+        echo "$OUTPUT"
+        if echo "$OUTPUT" | grep -q "No updates are to be performed"; then
+          echo "✓ $CW_STACK_NAME - no changes, skipping wait"
+        else
+          aws cloudformation wait $WAIT_CMD --stack-name $CW_STACK_NAME --region $AWS_DEFAULT_REGION
+          echo "✓ $CW_STACK_NAME deployed"
+        fi
+        aws cloudformation describe-stacks --stack-name $CW_STACK_NAME \
+          --region $AWS_DEFAULT_REGION --query "Stacks[0].Outputs" --output table
+
+      # ── 7. Deploy EKS ───────────────────────────────────────────────────────
+      - |
+        echo "Deploying EKS stack ..."
+        STATUS=$(aws cloudformation describe-stacks --stack-name $EKS_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo "DOES_NOT_EXIST")
+        case $STATUS in
+          ROLLBACK_COMPLETE|ROLLBACK_FAILED|CREATE_FAILED|REVIEW_IN_PROGRESS)
+            echo "Stack $EKS_STACK_NAME is in $STATUS - deleting ..."
+            aws cloudformation delete-stack --stack-name $EKS_STACK_NAME --region $AWS_DEFAULT_REGION
+            aws cloudformation wait stack-delete-complete --stack-name $EKS_STACK_NAME --region $AWS_DEFAULT_REGION
+            STATUS="DOES_NOT_EXIST"
+            ;;
+        esac
+        if [ "$STATUS" = "DOES_NOT_EXIST" ]; then
+          OPERATION="create-stack"; WAIT_CMD="stack-create-complete"
+        else
+          OPERATION="update-stack"; WAIT_CMD="stack-update-complete"
+        fi
+        echo "Running $OPERATION for $EKS_STACK_NAME ..."
+        OUTPUT=$(aws cloudformation $OPERATION \
+          --stack-name $EKS_STACK_NAME \
+          --template-url https://$TEMPLATES_BUCKET.s3.$AWS_DEFAULT_REGION.amazonaws.com/cfn-templates/eks/eks.yaml \
+          --parameters \
+            ParameterKey=Environment,ParameterValue=production \
+            ParameterKey=ProjectName,ParameterValue=$PROJECT_NAME \
+            ParameterKey=VPCStackName,ParameterValue=$VPC_STACK_NAME \
+            ParameterKey=ClusterName,ParameterValue=$PROJECT_NAME-eks-cluster \
+          --capabilities CAPABILITY_NAMED_IAM \
+          --region $AWS_DEFAULT_REGION \
+          --tags Key=Environment,Value=production Key=ManagedBy,Value=CodePipeline \
+          2>&1) || true
+        echo "$OUTPUT"
+        if echo "$OUTPUT" | grep -q "No updates are to be performed"; then
+          echo "✓ $EKS_STACK_NAME - no changes, skipping wait"
+        else
+          aws cloudformation wait $WAIT_CMD --stack-name $EKS_STACK_NAME --region $AWS_DEFAULT_REGION
+          echo "✓ $EKS_STACK_NAME deployed"
+        fi
+        aws cloudformation describe-stacks --stack-name $EKS_STACK_NAME \
+          --region $AWS_DEFAULT_REGION --query "Stacks[0].Outputs" --output table
+
+artifacts:
+  files:
+    - '**/*'
+  name: ApplyArtifact

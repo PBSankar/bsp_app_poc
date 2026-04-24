@@ -1,0 +1,891 @@
+------------------------------------------------------------
+stacks/cfn-templates/alb/alb.yaml
+------------------------------------------------------------------------------------------------------------------------
+[33m| WARN W52[0m
+[33m|[0m
+[33m| Resource: ["ALB"][0m
+[33m| Line Numbers: [53][0m
+[33m|[0m
+[33m| Elastic Load Balancer V2 should have access logging enabled[0m
+------------------------------------------------------------
+[33m| WARN W56[0m
+[33m|[0m
+[33m| Resource: ["HTTPListener"][0m
+[33m| Line Numbers: [99][0m
+[33m|[0m
+[33m| Elastic Load Balancer V2 Listener Protocol should use HTTPS for ALBs[0m
+------------------------------------------------------------
+[33m| WARN W28[0m
+[33m|[0m
+[33m| Resource: ["ALB"][0m
+[33m| Line Numbers: [53][0m
+[33m|[0m
+[33m| Resource found with an explicit name, this disallows updates that require replacement of this resource[0m
+------------------------------------------------------------
+[33m| WARN W40[0m
+[33m|[0m
+[33m| Resource: ["ALBSecurityGroup"][0m
+[33m| Line Numbers: [28][0m
+[33m|[0m
+[33m| Security Groups egress with an IpProtocol of -1 found[0m
+------------------------------------------------------------
+[33m| WARN W5[0m
+[33m|[0m
+[33m| Resource: ["ALBSecurityGroup"][0m
+[33m| Line Numbers: [28][0m
+[33m|[0m
+[33m| Security Groups found with cidr open to world on egress[0m
+------------------------------------------------------------
+[33m| WARN W9[0m
+[33m|[0m
+[33m| Resource: ["ALBSecurityGroup"][0m
+[33m| Line Numbers: [28][0m
+[33m|[0m
+[33m| Security Groups found with ingress cidr that is not /32[0m
+------------------------------------------------------------
+[33m| WARN W2[0m
+[33m|[0m
+[33m| Resource: ["ALBSecurityGroup"][0m
+[33m| Line Numbers: [28][0m
+[33m|[0m
+[33m| Security Groups found with cidr open to world on ingress.  This should never be true on instance.  Permissible on ELB[0m
+------------------------------------------------------------
+[33m| WARN W36[0m
+[33m|[0m
+[33m| Resource: ["ALBSecurityGroup"][0m
+[33m| Line Numbers: [28][0m
+[33m|[0m
+[33m| Security group rules without a description obscure their purpose and may lead to bad practices in ensuring they only allow traffic from the ports and sources/destinations required.[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 1
+Warnings count: 8
+------------------------------------------------------------
+stacks/cfn-templates/api-gateway/api-gateway.yaml
+------------------------------------------------------------------------------------------------------------------------
+[33m| WARN W69[0m
+[33m|[0m
+[33m| Resource: ["ApiStage"][0m
+[33m| Line Numbers: [136][0m
+[33m|[0m
+[33m| AWS::ApiGateway::Stage should have the AccessLogSetting property defined.[0m
+------------------------------------------------------------
+[33m| WARN W28[0m
+[33m|[0m
+[33m| Resource: ["ApiKey"][0m
+[33m| Line Numbers: [171][0m
+[33m|[0m
+[33m| Resource found with an explicit name, this disallows updates that require replacement of this resource[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 1
+Warnings count: 2
+------------------------------------------------------------
+stacks/cfn-templates/appsync/appsync.yaml
+------------------------------------------------------------------------------------------------------------------------
+[33m| WARN W78[0m
+[33m|[0m
+[33m| Resource: ["DataTable"][0m
+[33m| Line Numbers: [110][0m
+[33m|[0m
+[33m| DynamoDB table should have backup enabled, should be set using PointInTimeRecoveryEnabled[0m
+------------------------------------------------------------
+[33m| WARN W28[0m
+[33m|[0m
+[33m| Resource: ["DataTable"][0m
+[33m| Line Numbers: [110][0m
+[33m|[0m
+[33m| Resource found with an explicit name, this disallows updates that require replacement of this resource[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 1
+Warnings count: 2
+------------------------------------------------------------
+stacks/cfn-templates/cloudfront/cloudfront.yaml
+------------------------------------------------------------------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 1
+Warnings count: 0
+------------------------------------------------------------
+stacks/cfn-templates/cloudwatch/cloudwatch.yaml
+------------------------------------------------------------------------------------------------------------------------
+[33m| WARN W84[0m
+[33m|[0m
+[33m| Resource: ["CodeBuildLogGroup", "PipelineLogGroup"][0m
+[33m| Line Numbers: [45, 51][0m
+[33m|[0m
+[33m| CloudWatchLogs LogGroup should specify a KMS Key Id to encrypt the log data[0m
+------------------------------------------------------------
+[33m| WARN W28[0m
+[33m|[0m
+[33m| Resource: ["EC2CPUAlarm", "EC2StatusCheckAlarm", "ECSCPUAlarm", "ECSMemoryAlarm", "ECSRunningTaskAlarm"][0m
+[33m| Line Numbers: [58, 79, 99, 123, 147][0m
+[33m|[0m
+[33m| Resource found with an explicit name, this disallows updates that require replacement of this resource[0m
+------------------------------------------------------------
+[33m| WARN W47[0m
+[33m|[0m
+[33m| Resource: ["AlarmTopic"][0m
+[33m| Line Numbers: [31][0m
+[33m|[0m
+[33m| SNS Topic should specify KmsMasterKeyId property[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 1
+Warnings count: 8
+------------------------------------------------------------
+stacks/cfn-templates/cognito/cognito.yaml
+------------------------------------------------------------------------------------------------------------------------
+[31m| FAIL F3[0m
+[31m|[0m
+[31m| Resource: ["AuthenticatedRole", "UnauthenticatedRole"][0m
+[31m| Line Numbers: [134, 166][0m
+[31m|[0m
+[31m| IAM role should not allow * action on its permissions policy[0m
+------------------------------------------------------------
+[33m| WARN W11[0m
+[33m|[0m
+[33m| Resource: ["AuthenticatedRole", "UnauthenticatedRole"][0m
+[33m| Line Numbers: [134, 166][0m
+[33m|[0m
+[33m| IAM role should not allow * resource on its permissions policy[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 3
+Warnings count: 2
+------------------------------------------------------------
+stacks/cfn-templates/dynamodb/dynamodb.yaml
+------------------------------------------------------------------------------------------------------------------------
+[33m| WARN W78[0m
+[33m|[0m
+[33m| Resource: ["DynamoDBTable"][0m
+[33m| Line Numbers: [82][0m
+[33m|[0m
+[33m| DynamoDB table should have backup enabled, should be set using PointInTimeRecoveryEnabled[0m
+------------------------------------------------------------
+[33m| WARN W73[0m
+[33m|[0m
+[33m| Resource: ["DynamoDBTable"][0m
+[33m| Line Numbers: [82][0m
+[33m|[0m
+[33m| DynamoDB table should have billing mode set to either PAY_PER_REQUEST or PROVISIONED[0m
+------------------------------------------------------------
+[31m| FAIL F19[0m
+[31m|[0m
+[31m| Resource: ["KMSKey"][0m
+[31m| Line Numbers: [54][0m
+[31m|[0m
+[31m| EnableKeyRotation should not be false or absent on KMS::Key resource[0m
+------------------------------------------------------------
+[33m| WARN W28[0m
+[33m|[0m
+[33m| Resource: ["ReadThrottleAlarm", "WriteThrottleAlarm", "DynamoDBTable"][0m
+[33m| Line Numbers: [181, 197, 82][0m
+[33m|[0m
+[33m| Resource found with an explicit name, this disallows updates that require replacement of this resource[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 2
+Warnings count: 5
+------------------------------------------------------------
+stacks/cfn-templates/ec2/ec2.yaml
+------------------------------------------------------------------------------------------------------------------------
+[33m| WARN W84[0m
+[33m|[0m
+[33m| Resource: ["EC2LogGroup"][0m
+[33m| Line Numbers: [58][0m
+[33m|[0m
+[33m| CloudWatchLogs LogGroup should specify a KMS Key Id to encrypt the log data[0m
+------------------------------------------------------------
+[33m| WARN W40[0m
+[33m|[0m
+[33m| Resource: ["InstanceSecurityGroup"][0m
+[33m| Line Numbers: [64][0m
+[33m|[0m
+[33m| Security Groups egress with an IpProtocol of -1 found[0m
+------------------------------------------------------------
+[33m| WARN W5[0m
+[33m|[0m
+[33m| Resource: ["InstanceSecurityGroup"][0m
+[33m| Line Numbers: [64][0m
+[33m|[0m
+[33m| Security Groups found with cidr open to world on egress[0m
+------------------------------------------------------------
+[33m| WARN W9[0m
+[33m|[0m
+[33m| Resource: ["InstanceSecurityGroup"][0m
+[33m| Line Numbers: [64][0m
+[33m|[0m
+[33m| Security Groups found with ingress cidr that is not /32[0m
+------------------------------------------------------------
+[33m| WARN W2[0m
+[33m|[0m
+[33m| Resource: ["InstanceSecurityGroup"][0m
+[33m| Line Numbers: [64][0m
+[33m|[0m
+[33m| Security Groups found with cidr open to world on ingress.  This should never be true on instance.  Permissible on ELB[0m
+------------------------------------------------------------
+[33m| WARN W36[0m
+[33m|[0m
+[33m| Resource: ["InstanceSecurityGroup"][0m
+[33m| Line Numbers: [64][0m
+[33m|[0m
+[33m| Security group rules without a description obscure their purpose and may lead to bad practices in ensuring they only allow traffic from the ports and sources/destinations required.[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 1
+Warnings count: 6
+------------------------------------------------------------
+stacks/cfn-templates/ec2/ec2_simple.yaml
+------------------------------------------------------------------------------------------------------------------------
+[33m| WARN W84[0m
+[33m|[0m
+[33m| Resource: ["EC2LogGroup"][0m
+[33m| Line Numbers: [54][0m
+[33m|[0m
+[33m| CloudWatchLogs LogGroup should specify a KMS Key Id to encrypt the log data[0m
+------------------------------------------------------------
+[33m| WARN W28[0m
+[33m|[0m
+[33m| Resource: ["CPUAlarmHigh", "StatusCheckAlarm", "InstanceRole"][0m
+[33m| Line Numbers: [214, 230, 61][0m
+[33m|[0m
+[33m| Resource found with an explicit name, this disallows updates that require replacement of this resource[0m
+------------------------------------------------------------
+[33m| WARN W40[0m
+[33m|[0m
+[33m| Resource: ["InstanceSecurityGroup"][0m
+[33m| Line Numbers: [101][0m
+[33m|[0m
+[33m| Security Groups egress with an IpProtocol of -1 found[0m
+------------------------------------------------------------
+[33m| WARN W5[0m
+[33m|[0m
+[33m| Resource: ["InstanceSecurityGroup"][0m
+[33m| Line Numbers: [101][0m
+[33m|[0m
+[33m| Security Groups found with cidr open to world on egress[0m
+------------------------------------------------------------
+[33m| WARN W9[0m
+[33m|[0m
+[33m| Resource: ["InstanceSecurityGroup"][0m
+[33m| Line Numbers: [101][0m
+[33m|[0m
+[33m| Security Groups found with ingress cidr that is not /32[0m
+------------------------------------------------------------
+[33m| WARN W2[0m
+[33m|[0m
+[33m| Resource: ["InstanceSecurityGroup"][0m
+[33m| Line Numbers: [101][0m
+[33m|[0m
+[33m| Security Groups found with cidr open to world on ingress.  This should never be true on instance.  Permissible on ELB[0m
+------------------------------------------------------------
+[33m| WARN W36[0m
+[33m|[0m
+[33m| Resource: ["InstanceSecurityGroup"][0m
+[33m| Line Numbers: [101][0m
+[33m|[0m
+[33m| Security group rules without a description obscure their purpose and may lead to bad practices in ensuring they only allow traffic from the ports and sources/destinations required.[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 1
+Warnings count: 9
+------------------------------------------------------------
+stacks/cfn-templates/ecr/ecr.yaml
+------------------------------------------------------------------------------------------------------------------------
+[33m| WARN W28[0m
+[33m|[0m
+[33m| Resource: ["ECRRepository"][0m
+[33m| Line Numbers: [25][0m
+[33m|[0m
+[33m| Resource found with an explicit name, this disallows updates that require replacement of this resource[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 1
+Warnings count: 1
+------------------------------------------------------------
+stacks/cfn-templates/ecs/ecs.yaml
+------------------------------------------------------------------------------------------------------------------------
+[33m| WARN W84[0m
+[33m|[0m
+[33m| Resource: ["LogGroup"][0m
+[33m| Line Numbers: [145][0m
+[33m|[0m
+[33m| CloudWatchLogs LogGroup should specify a KMS Key Id to encrypt the log data[0m
+------------------------------------------------------------
+[33m| WARN W28[0m
+[33m|[0m
+[33m| Resource: ["ECSCPUAlarm", "ECSMemoryAlarm"][0m
+[33m| Line Numbers: [151, 169][0m
+[33m|[0m
+[33m| Resource found with an explicit name, this disallows updates that require replacement of this resource[0m
+------------------------------------------------------------
+[33m| WARN W40[0m
+[33m|[0m
+[33m| Resource: ["TaskSecurityGroup"][0m
+[33m| Line Numbers: [115][0m
+[33m|[0m
+[33m| Security Groups egress with an IpProtocol of -1 found[0m
+------------------------------------------------------------
+[33m| WARN W5[0m
+[33m|[0m
+[33m| Resource: ["TaskSecurityGroup"][0m
+[33m| Line Numbers: [115][0m
+[33m|[0m
+[33m| Security Groups found with cidr open to world on egress[0m
+------------------------------------------------------------
+[33m| WARN W36[0m
+[33m|[0m
+[33m| Resource: ["TaskSecurityGroup"][0m
+[33m| Line Numbers: [115][0m
+[33m|[0m
+[33m| Security group rules without a description obscure their purpose and may lead to bad practices in ensuring they only allow traffic from the ports and sources/destinations required.[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 1
+Warnings count: 6
+------------------------------------------------------------
+stacks/cfn-templates/efs/efs.yaml
+------------------------------------------------------------------------------------------------------------------------
+[31m| FAIL F19[0m
+[31m|[0m
+[31m| Resource: ["KMSKey"][0m
+[31m| Line Numbers: [45][0m
+[31m|[0m
+[31m| EnableKeyRotation should not be false or absent on KMS::Key resource[0m
+------------------------------------------------------------
+[33m| WARN W9[0m
+[33m|[0m
+[33m| Resource: ["EFSSecurityGroup"][0m
+[33m| Line Numbers: [70][0m
+[33m|[0m
+[33m| Security Groups found with ingress cidr that is not /32[0m
+------------------------------------------------------------
+[31m| FAIL F1000[0m
+[31m|[0m
+[31m| Resource: ["EFSSecurityGroup"][0m
+[31m| Line Numbers: [70][0m
+[31m|[0m
+[31m| Missing egress rule means all traffic is allowed outbound.  Make this explicit if it is desired configuration[0m
+------------------------------------------------------------
+[33m| WARN W36[0m
+[33m|[0m
+[33m| Resource: ["EFSSecurityGroup"][0m
+[33m| Line Numbers: [70][0m
+[33m|[0m
+[33m| Security group rules without a description obscure their purpose and may lead to bad practices in ensuring they only allow traffic from the ports and sources/destinations required.[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 3
+Warnings count: 2
+------------------------------------------------------------
+stacks/cfn-templates/eks/eks.yaml
+------------------------------------------------------------------------------------------------------------------------
+[33m| WARN W82[0m
+[33m|[0m
+[33m| Resource: ["EKSCluster"][0m
+[33m| Line Numbers: [104][0m
+[33m|[0m
+[33m| EKS Cluster EncryptionConfig Provider should specify KeyArn to enable Encryption.[0m
+------------------------------------------------------------
+[33m| WARN W9[0m
+[33m|[0m
+[33m| Resource: ["EKSClusterSecurityGroup"][0m
+[33m| Line Numbers: [83][0m
+[33m|[0m
+[33m| Security Groups found with ingress cidr that is not /32[0m
+------------------------------------------------------------
+[31m| FAIL F1000[0m
+[31m|[0m
+[31m| Resource: ["EKSClusterSecurityGroup"][0m
+[31m| Line Numbers: [83][0m
+[31m|[0m
+[31m| Missing egress rule means all traffic is allowed outbound.  Make this explicit if it is desired configuration[0m
+------------------------------------------------------------
+[33m| WARN W36[0m
+[33m|[0m
+[33m| Resource: ["EKSClusterSecurityGroup"][0m
+[33m| Line Numbers: [83][0m
+[33m|[0m
+[33m| Security group rules without a description obscure their purpose and may lead to bad practices in ensuring they only allow traffic from the ports and sources/destinations required.[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 2
+Warnings count: 3
+------------------------------------------------------------
+stacks/cfn-templates/elasticache/elasticache.yaml
+------------------------------------------------------------------------------------------------------------------------
+[33m| WARN W28[0m
+[33m|[0m
+[33m| Resource: ["CPUAlarm", "MemoryAlarm", "EvictionsAlarm"][0m
+[33m| Line Numbers: [126, 142, 158][0m
+[33m|[0m
+[33m| Resource found with an explicit name, this disallows updates that require replacement of this resource[0m
+------------------------------------------------------------
+[33m| WARN W9[0m
+[33m|[0m
+[33m| Resource: ["SecurityGroup"][0m
+[33m| Line Numbers: [57][0m
+[33m|[0m
+[33m| Security Groups found with ingress cidr that is not /32[0m
+------------------------------------------------------------
+[31m| FAIL F1000[0m
+[31m|[0m
+[31m| Resource: ["SecurityGroup"][0m
+[31m| Line Numbers: [57][0m
+[31m|[0m
+[31m| Missing egress rule means all traffic is allowed outbound.  Make this explicit if it is desired configuration[0m
+------------------------------------------------------------
+[33m| WARN W36[0m
+[33m|[0m
+[33m| Resource: ["SecurityGroup"][0m
+[33m| Line Numbers: [57][0m
+[33m|[0m
+[33m| Security group rules without a description obscure their purpose and may lead to bad practices in ensuring they only allow traffic from the ports and sources/destinations required.[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 2
+Warnings count: 5
+------------------------------------------------------------
+stacks/cfn-templates/elb/elb.yaml
+------------------------------------------------------------------------------------------------------------------------
+[33m| WARN W56[0m
+[33m|[0m
+[33m| Resource: ["HTTPListener"][0m
+[33m| Line Numbers: [166][0m
+[33m|[0m
+[33m| Elastic Load Balancer V2 Listener Protocol should use HTTPS for ALBs[0m
+------------------------------------------------------------
+[33m| WARN W28[0m
+[33m|[0m
+[33m| Resource: ["ApplicationLoadBalancer"][0m
+[33m| Line Numbers: [92][0m
+[33m|[0m
+[33m| Resource found with an explicit name, this disallows updates that require replacement of this resource[0m
+------------------------------------------------------------
+[33m| WARN W40[0m
+[33m|[0m
+[33m| Resource: ["ALBSecurityGroup"][0m
+[33m| Line Numbers: [64][0m
+[33m|[0m
+[33m| Security Groups egress with an IpProtocol of -1 found[0m
+------------------------------------------------------------
+[33m| WARN W5[0m
+[33m|[0m
+[33m| Resource: ["ALBSecurityGroup"][0m
+[33m| Line Numbers: [64][0m
+[33m|[0m
+[33m| Security Groups found with cidr open to world on egress[0m
+------------------------------------------------------------
+[33m| WARN W9[0m
+[33m|[0m
+[33m| Resource: ["ALBSecurityGroup"][0m
+[33m| Line Numbers: [64][0m
+[33m|[0m
+[33m| Security Groups found with ingress cidr that is not /32[0m
+------------------------------------------------------------
+[33m| WARN W2[0m
+[33m|[0m
+[33m| Resource: ["ALBSecurityGroup"][0m
+[33m| Line Numbers: [64][0m
+[33m|[0m
+[33m| Security Groups found with cidr open to world on ingress.  This should never be true on instance.  Permissible on ELB[0m
+------------------------------------------------------------
+[33m| WARN W36[0m
+[33m|[0m
+[33m| Resource: ["ALBSecurityGroup"][0m
+[33m| Line Numbers: [64][0m
+[33m|[0m
+[33m| Security group rules without a description obscure their purpose and may lead to bad practices in ensuring they only allow traffic from the ports and sources/destinations required.[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 1
+Warnings count: 7
+------------------------------------------------------------
+stacks/cfn-templates/eventbridge/eventbridge.yaml
+------------------------------------------------------------------------------------------------------------------------
+[33m| WARN W11[0m
+[33m|[0m
+[33m| Resource: ["TargetLambdaRole"][0m
+[33m| Line Numbers: [53][0m
+[33m|[0m
+[33m| IAM role should not allow * resource on its permissions policy[0m
+------------------------------------------------------------
+[33m| WARN W84[0m
+[33m|[0m
+[33m| Resource: ["LogGroup"][0m
+[33m| Line Numbers: [127][0m
+[33m|[0m
+[33m| CloudWatchLogs LogGroup should specify a KMS Key Id to encrypt the log data[0m
+------------------------------------------------------------
+[33m| WARN W28[0m
+[33m|[0m
+[33m| Resource: ["FailedInvocationsAlarm"][0m
+[33m| Line Numbers: [169][0m
+[33m|[0m
+[33m| Resource found with an explicit name, this disallows updates that require replacement of this resource[0m
+------------------------------------------------------------
+[33m| WARN W48[0m
+[33m|[0m
+[33m| Resource: ["DeadLetterQueue"][0m
+[33m| Line Numbers: [158][0m
+[33m|[0m
+[33m| SQS Queue should specify KmsMasterKeyId property[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 1
+Warnings count: 4
+------------------------------------------------------------
+stacks/cfn-templates/iam/iam.yaml
+------------------------------------------------------------------------------------------------------------------------
+[33m| WARN W44[0m
+[33m|[0m
+[33m| Resource: ["PowerUserRole"][0m
+[33m| Line Numbers: [54][0m
+[33m|[0m
+[33m| IAM role should not have Elevated Managed policy[0m
+------------------------------------------------------------
+[33m| WARN W28[0m
+[33m|[0m
+[33m| Resource: ["DevelopersGroup", "AdminsGroup", "S3AccessPolicy", "DynamoDBAccessPolicy", "SecretsManagerAccessPolicy", "ReadOnlyRole", "PowerUserRole", "ApplicationRole"][0m
+[33m| Line Numbers: [18, 25, 73, 92, 110, 32, 54, 124][0m
+[33m|[0m
+[33m| Resource found with an explicit name, this disallows updates that require replacement of this resource[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 1
+Warnings count: 9
+------------------------------------------------------------
+stacks/cfn-templates/kms/kms.yaml
+------------------------------------------------------------------------------------------------------------------------
+[31m| FAIL F19[0m
+[31m|[0m
+[31m| Resource: ["GeneralPurposeKey", "DatabaseKey", "StorageKey", "SecretsKey"][0m
+[31m| Line Numbers: [29, 101, 138, 183][0m
+[31m|[0m
+[31m| EnableKeyRotation should not be false or absent on KMS::Key resource[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 5
+Warnings count: 0
+------------------------------------------------------------
+stacks/cfn-templates/lambda/lambda.yaml
+------------------------------------------------------------------------------------------------------------------------
+[33m| WARN W89[0m
+[33m|[0m
+[33m| Resource: ["LambdaFunction"][0m
+[33m| Line Numbers: [70][0m
+[33m|[0m
+[33m| Lambda functions should be deployed inside a VPC[0m
+------------------------------------------------------------
+[33m| WARN W84[0m
+[33m|[0m
+[33m| Resource: ["LogGroup"][0m
+[33m| Line Numbers: [64][0m
+[33m|[0m
+[33m| CloudWatchLogs LogGroup should specify a KMS Key Id to encrypt the log data[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 1
+Warnings count: 2
+------------------------------------------------------------
+stacks/cfn-templates/rds/rds.yaml
+------------------------------------------------------------------------------------------------------------------------
+[31m| FAIL F19[0m
+[31m|[0m
+[31m| Resource: ["KMSKey"][0m
+[31m| Line Numbers: [121][0m
+[31m|[0m
+[31m| EnableKeyRotation should not be false or absent on KMS::Key resource[0m
+------------------------------------------------------------
+[31m| FAIL F24[0m
+[31m|[0m
+[31m| Resource: ["DBInstance"][0m
+[31m| Line Numbers: [146][0m
+[31m|[0m
+[31m| RDS instance master username must not be a plaintext string or a Ref to a Parameter with a Default value.  Can be Ref to a NoEcho Parameter without a Default, or a dynamic reference to a secretsmanager value.[0m
+------------------------------------------------------------
+[31m| FAIL F22[0m
+[31m|[0m
+[31m| Resource: ["DBInstance"][0m
+[31m| Line Numbers: [146][0m
+[31m|[0m
+[31m| RDS instance should not be publicly accessible[0m
+------------------------------------------------------------
+[33m| WARN W28[0m
+[33m|[0m
+[33m| Resource: ["DBInstance"][0m
+[33m| Line Numbers: [146][0m
+[33m|[0m
+[33m| Resource found with an explicit name, this disallows updates that require replacement of this resource[0m
+------------------------------------------------------------
+[33m| WARN W9[0m
+[33m|[0m
+[33m| Resource: ["DBSecurityGroup"][0m
+[33m| Line Numbers: [90][0m
+[33m|[0m
+[33m| Security Groups found with ingress cidr that is not /32[0m
+------------------------------------------------------------
+[31m| FAIL F1000[0m
+[31m|[0m
+[31m| Resource: ["DBSecurityGroup"][0m
+[31m| Line Numbers: [90][0m
+[31m|[0m
+[31m| Missing egress rule means all traffic is allowed outbound.  Make this explicit if it is desired configuration[0m
+------------------------------------------------------------
+[33m| WARN W36[0m
+[33m|[0m
+[33m| Resource: ["DBSecurityGroup"][0m
+[33m| Line Numbers: [90][0m
+[33m|[0m
+[33m| Security group rules without a description obscure their purpose and may lead to bad practices in ensuring they only allow traffic from the ports and sources/destinations required.[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 5
+Warnings count: 3
+------------------------------------------------------------
+stacks/cfn-templates/route53/route53.yaml
+------------------------------------------------------------------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 1
+Warnings count: 0
+------------------------------------------------------------
+stacks/cfn-templates/s3/s3.yaml
+------------------------------------------------------------------------------------------------------------------------
+[31m| FAIL F19[0m
+[31m|[0m
+[31m| Resource: ["KMSKey"][0m
+[31m| Line Numbers: [55][0m
+[31m|[0m
+[31m| EnableKeyRotation should not be false or absent on KMS::Key resource[0m
+------------------------------------------------------------
+[33m| WARN W51[0m
+[33m|[0m
+[33m| Resource: ["LoggingBucket"][0m
+[33m| Line Numbers: [90][0m
+[33m|[0m
+[33m| S3 bucket should likely have a bucket policy[0m
+------------------------------------------------------------
+[33m| WARN W35[0m
+[33m|[0m
+[33m| Resource: ["LoggingBucket"][0m
+[33m| Line Numbers: [90][0m
+[33m|[0m
+[33m| S3 Bucket should have access logging configured[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 2
+Warnings count: 2
+------------------------------------------------------------
+stacks/cfn-templates/secrets-manager/secrets-manager.yaml
+------------------------------------------------------------------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 1
+Warnings count: 0
+------------------------------------------------------------
+stacks/cfn-templates/shield/shield.yaml
+------------------------------------------------------------------------------------------------------------------------
+[33m| WARN W28[0m
+[33m|[0m
+[33m| Resource: ["DDoSDetectedAlarm", "DDoSAttackVolumeAlarm", "DRTAccessRole"][0m
+[33m| Line Numbers: [119, 137, 43][0m
+[33m|[0m
+[33m| Resource found with an explicit name, this disallows updates that require replacement of this resource[0m
+------------------------------------------------------------
+[33m| WARN W35[0m
+[33m|[0m
+[33m| Resource: ["DRTAccessLogBucket"][0m
+[33m| Line Numbers: [62][0m
+[33m|[0m
+[33m| S3 Bucket should have access logging configured[0m
+------------------------------------------------------------
+[33m| WARN W47[0m
+[33m|[0m
+[33m| Resource: ["SNSTopic"][0m
+[33m| Line Numbers: [103][0m
+[33m|[0m
+[33m| SNS Topic should specify KmsMasterKeyId property[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 1
+Warnings count: 5
+------------------------------------------------------------
+stacks/cfn-templates/sns/sns.yaml
+------------------------------------------------------------------------------------------------------------------------
+[33m| WARN W48[0m
+[33m|[0m
+[33m| Resource: ["DeadLetterQueue"][0m
+[33m| Line Numbers: [139][0m
+[33m|[0m
+[33m| SQS Queue should specify KmsMasterKeyId property[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 1
+Warnings count: 1
+------------------------------------------------------------
+stacks/cfn-templates/sqs/sqs.yaml
+------------------------------------------------------------------------------------------------------------------------
+[33m| WARN W28[0m
+[33m|[0m
+[33m| Resource: ["DLQAlarm", "QueueDepthAlarm"][0m
+[33m| Line Numbers: [150, 166][0m
+[33m|[0m
+[33m| Resource found with an explicit name, this disallows updates that require replacement of this resource[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 1
+Warnings count: 2
+------------------------------------------------------------
+stacks/cfn-templates/step-functions/step-functions.yaml
+------------------------------------------------------------------------------------------------------------------------
+[33m| WARN W11[0m
+[33m|[0m
+[33m| Resource: ["StateMachineRole"][0m
+[33m| Line Numbers: [33][0m
+[33m|[0m
+[33m| IAM role should not allow * resource on its permissions policy[0m
+------------------------------------------------------------
+[33m| WARN W84[0m
+[33m|[0m
+[33m| Resource: ["LogGroup"][0m
+[33m| Line Numbers: [69][0m
+[33m|[0m
+[33m| CloudWatchLogs LogGroup should specify a KMS Key Id to encrypt the log data[0m
+------------------------------------------------------------
+[33m| WARN W28[0m
+[33m|[0m
+[33m| Resource: ["ExecutionFailedAlarm", "ExecutionThrottledAlarm"][0m
+[33m| Line Numbers: [159, 175][0m
+[33m|[0m
+[33m| Resource found with an explicit name, this disallows updates that require replacement of this resource[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 1
+Warnings count: 4
+------------------------------------------------------------
+stacks/cfn-templates/vpc/vpc.yaml
+------------------------------------------------------------------------------------------------------------------------
+[33m| WARN W33[0m
+[33m|[0m
+[33m| Resource: ["PublicSubnet1", "PublicSubnet2"][0m
+[33m| Line Numbers: [103, 120][0m
+[33m|[0m
+[33m| EC2 Subnet should not have MapPublicIpOnLaunch set to true[0m
+------------------------------------------------------------
+[33m| WARN W84[0m
+[33m|[0m
+[33m| Resource: ["FlowLogGroup"][0m
+[33m| Line Numbers: [318][0m
+[33m|[0m
+[33m| CloudWatchLogs LogGroup should specify a KMS Key Id to encrypt the log data[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 1
+Warnings count: 3
+------------------------------------------------------------
+stacks/cfn-templates/waf/waf.yaml
+------------------------------------------------------------------------------------------------------------------------
+[33m| WARN W84[0m
+[33m|[0m
+[33m| Resource: ["LogGroup"][0m
+[33m| Line Numbers: [149][0m
+[33m|[0m
+[33m| CloudWatchLogs LogGroup should specify a KMS Key Id to encrypt the log data[0m
+------------------------------------------------------------
+[33m| WARN W28[0m
+[33m|[0m
+[33m| Resource: ["BlockedRequestsAlarm"][0m
+[33m| Line Numbers: [162][0m
+[33m|[0m
+[33m| Resource found with an explicit name, this disallows updates that require replacement of this resource[0m
+------------------------------------------------------------
+[31m| FAIL FATAL[0m
+[31m|[0m
+[31m| Deny list loading error: Empty profile[0m
+
+Failures count: 1
+Warnings count: 2

@@ -1,0 +1,169 @@
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Production-ready SNS topics with subscriptions and policies'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: production
+  AlarmEmail:
+    Type: String
+    Description: Email for alarm notifications
+  NotificationEmail:
+    Type: String
+    Description: Email for general notifications
+  EnableEncryption:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+  KMSKeyId:
+    Type: String
+    Description: KMS key ID for encryption
+    Default: ''
+  ProjectName:
+    Type: String
+    Default: MyProject
+  Owner:
+    Type: String
+    Default: DevOps
+
+Conditions:
+  HasKMSKey: !Not [!Equals [!Ref KMSKeyId, '']]
+  UseEncryption: !And
+    - !Equals [!Ref EnableEncryption, 'true']
+    - !Condition HasKMSKey
+
+Resources:
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub '${ProjectName}-${Environment}-alarms'
+      DisplayName: Critical Alarms
+      KmsMasterKeyId: !If [UseEncryption, !Ref KMSKeyId, !Ref AWS::NoValue]
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-alarm-topic'
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Owner
+          Value: !Ref Owner
+
+  AlarmEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      Protocol: email
+      TopicArn: !Ref AlarmTopic
+      Endpoint: !Ref AlarmEmail
+
+  NotificationTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub '${ProjectName}-${Environment}-notifications'
+      DisplayName: General Notifications
+      KmsMasterKeyId: !If [UseEncryption, !Ref KMSKeyId, !Ref AWS::NoValue]
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-notification-topic'
+        - Key: Environment
+          Value: !Ref Environment
+
+  NotificationEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      Protocol: email
+      TopicArn: !Ref NotificationTopic
+      Endpoint: !Ref NotificationEmail
+
+  EventTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub '${ProjectName}-${Environment}-events'
+      DisplayName: Application Events
+      KmsMasterKeyId: !If [UseEncryption, !Ref KMSKeyId, !Ref AWS::NoValue]
+      FifoTopic: false
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-event-topic'
+        - Key: Environment
+          Value: !Ref Environment
+
+  AlarmTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics:
+        - !Ref AlarmTopic
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowCloudWatchAlarms
+            Effect: Allow
+            Principal:
+              Service: cloudwatch.amazonaws.com
+            Action:
+              - 'SNS:Publish'
+            Resource: !Ref AlarmTopic
+          - Sid: AllowAccountPublish
+            Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root'
+            Action:
+              - 'SNS:Publish'
+              - 'SNS:Subscribe'
+            Resource: !Ref AlarmTopic
+
+  EventTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics:
+        - !Ref EventTopic
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowEventBridge
+            Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: 'SNS:Publish'
+            Resource: !Ref EventTopic
+          - Sid: AllowS3
+            Effect: Allow
+            Principal:
+              Service: s3.amazonaws.com
+            Action: 'SNS:Publish'
+            Resource: !Ref EventTopic
+            Condition:
+              StringEquals:
+                'aws:SourceAccount': !Ref AWS::AccountId
+
+  DeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub '${ProjectName}-${Environment}-sns-dlq'
+      MessageRetentionPeriod: 1209600
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-sns-dlq'
+        - Key: Environment
+          Value: !Ref Environment
+
+Outputs:
+  AlarmTopicArn:
+    Description: Alarm topic ARN
+    Value: !Ref AlarmTopic
+    Export:
+      Name: !Sub '${AWS::StackName}-AlarmTopic'
+  NotificationTopicArn:
+    Description: Notification topic ARN
+    Value: !Ref NotificationTopic
+    Export:
+      Name: !Sub '${AWS::StackName}-NotificationTopic'
+  EventTopicArn:
+    Description: Event topic ARN
+    Value: !Ref EventTopic
+    Export:
+      Name: !Sub '${AWS::StackName}-EventTopic'
+  DeadLetterQueueArn:
+    Description: Dead letter queue ARN
+    Value: !GetAtt DeadLetterQueue.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-DLQ'

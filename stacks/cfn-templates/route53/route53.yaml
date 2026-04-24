@@ -1,0 +1,278 @@
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Production-ready Route53 hosted zone with health checks and failover'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: production
+  DomainName:
+    Type: String
+    Description: Domain name (e.g., example.com)
+    AllowedPattern: '^([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}$'
+    ConstraintDescription: Must be a valid DNS domain name (e.g., example.com)
+  PrimaryEndpoint:
+    Type: String
+    Description: Primary endpoint DNS name (e.g., ALB/CloudFront/API Gateway DNS name)
+  SecondaryEndpoint:
+    Type: String
+    Description: Secondary endpoint DNS name for failover (optional)
+    Default: ''
+  PrimaryAliasHostedZoneId:
+    Type: String
+    Description: Hosted zone ID for the primary alias target (e.g., ALB/CloudFront hosted zone ID)
+  SecondaryAliasHostedZoneId:
+    Type: String
+    Description: Hosted zone ID for the secondary alias target (optional; defaults to primary alias hosted zone ID)
+    Default: ''
+  HealthCheckProtocol:
+    Type: String
+    Default: HTTPS
+    AllowedValues: [HTTP, HTTPS, TCP]
+  HealthCheckPort:
+    Type: Number
+    Default: 443
+  HealthCheckPath:
+    Type: String
+    Default: /health
+  HealthCheckInterval:
+    Type: Number
+    Default: 30
+    AllowedValues: [10, 30]
+  FailureThreshold:
+    Type: Number
+    Default: 3
+  ProjectName:
+    Type: String
+    Default: MyProject
+  Owner:
+    Type: String
+    Default: DevOps
+  AlarmNotificationTopicArn:
+    Type: String
+    Description: SNS topic ARN for alarm notifications (optional)
+    Default: ''
+
+Conditions:
+  HasSecondaryEndpoint:
+    Fn::Not:
+      - Fn::Equals:
+          - Ref: SecondaryEndpoint
+          - ''
+  IsTCPHealthCheck:
+    Fn::Equals:
+      - Ref: HealthCheckProtocol
+      - TCP
+  IsHTTPSHealthCheck:
+    Fn::Equals:
+      - Ref: HealthCheckProtocol
+      - HTTPS
+  HasSecondaryAliasHostedZoneId:
+    Fn::Not:
+      - Fn::Equals:
+          - Ref: SecondaryAliasHostedZoneId
+          - ''
+  HasAlarmNotificationTopicArn:
+    Fn::Not:
+      - Fn::Equals:
+          - Ref: AlarmNotificationTopicArn
+          - ''
+
+Resources:
+  HostedZone:
+    Type: AWS::Route53::HostedZone
+    Properties:
+      Name:
+        Ref: DomainName
+      HostedZoneConfig:
+        Comment:
+          Fn::Sub: Hosted zone for ${DomainName} - ${Environment}
+      HostedZoneTags:
+        - Key: Name
+          Value:
+            Fn::Sub: ${ProjectName}-${Environment}-zone
+        - Key: Environment
+          Value:
+            Ref: Environment
+        - Key: Owner
+          Value:
+            Ref: Owner
+
+  PrimaryHealthCheck:
+    Type: AWS::Route53::HealthCheck
+    Properties:
+      HealthCheckConfig:
+        Type:
+          Ref: HealthCheckProtocol
+        ResourcePath:
+          Fn::If:
+            - IsTCPHealthCheck
+            - Ref: AWS::NoValue
+            - Ref: HealthCheckPath
+        FullyQualifiedDomainName:
+          Ref: PrimaryEndpoint
+        Port:
+          Ref: HealthCheckPort
+        RequestInterval:
+          Ref: HealthCheckInterval
+        FailureThreshold:
+          Ref: FailureThreshold
+        MeasureLatency: true
+        EnableSNI:
+          Fn::If:
+            - IsHTTPSHealthCheck
+            - true
+            - Ref: AWS::NoValue
+      HealthCheckTags:
+        - Key: Name
+          Value:
+            Fn::Sub: ${ProjectName}-${Environment}-primary-hc
+        - Key: Environment
+          Value:
+            Ref: Environment
+
+  SecondaryHealthCheck:
+    Type: AWS::Route53::HealthCheck
+    Condition: HasSecondaryEndpoint
+    Properties:
+      HealthCheckConfig:
+        Type:
+          Ref: HealthCheckProtocol
+        ResourcePath:
+          Fn::If:
+            - IsTCPHealthCheck
+            - Ref: AWS::NoValue
+            - Ref: HealthCheckPath
+        FullyQualifiedDomainName:
+          Ref: SecondaryEndpoint
+        Port:
+          Ref: HealthCheckPort
+        RequestInterval:
+          Ref: HealthCheckInterval
+        FailureThreshold:
+          Ref: FailureThreshold
+        MeasureLatency: true
+        EnableSNI:
+          Fn::If:
+            - IsHTTPSHealthCheck
+            - true
+            - Ref: AWS::NoValue
+      HealthCheckTags:
+        - Key: Name
+          Value:
+            Fn::Sub: ${ProjectName}-${Environment}-secondary-hc
+        - Key: Environment
+          Value:
+            Ref: Environment
+
+  PrimaryRecordSet:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId:
+        Ref: HostedZone
+      Name:
+        Ref: DomainName
+      Type: A
+      SetIdentifier: Primary
+      Failover: PRIMARY
+      HealthCheckId:
+        Ref: PrimaryHealthCheck
+      AliasTarget:
+        HostedZoneId:
+          Ref: PrimaryAliasHostedZoneId
+        DNSName:
+          Ref: PrimaryEndpoint
+        EvaluateTargetHealth: true
+
+  SecondaryRecordSet:
+    Type: AWS::Route53::RecordSet
+    Condition: HasSecondaryEndpoint
+    Properties:
+      HostedZoneId:
+        Ref: HostedZone
+      Name:
+        Ref: DomainName
+      Type: A
+      SetIdentifier: Secondary
+      Failover: SECONDARY
+      HealthCheckId:
+        Ref: SecondaryHealthCheck
+      AliasTarget:
+        HostedZoneId:
+          Fn::If:
+            - HasSecondaryAliasHostedZoneId
+            - Ref: SecondaryAliasHostedZoneId
+            - Ref: PrimaryAliasHostedZoneId
+        DNSName:
+          Ref: SecondaryEndpoint
+        EvaluateTargetHealth: true
+
+  WWWRecordSet:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId:
+        Ref: HostedZone
+      Name:
+        Fn::Sub: www.${DomainName}
+      Type: CNAME
+      TTL: 300
+      ResourceRecords:
+        - Ref: DomainName
+
+  HealthCheckAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Primary endpoint health check failed
+      MetricName: HealthCheckStatus
+      Namespace: AWS/Route53
+      Statistic: Minimum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 1
+      AlarmActions:
+        Fn::If:
+          - HasAlarmNotificationTopicArn
+          - - Ref: AlarmNotificationTopicArn
+          - Ref: AWS::NoValue
+      OKActions:
+        Fn::If:
+          - HasAlarmNotificationTopicArn
+          - - Ref: AlarmNotificationTopicArn
+          - Ref: AWS::NoValue
+      TreatMissingData: breaching
+      Dimensions:
+        - Name: HealthCheckId
+          Value:
+            Ref: PrimaryHealthCheck
+      ComparisonOperator: LessThanThreshold
+
+Outputs:
+  HostedZoneId:
+    Description: Hosted Zone ID
+    Value:
+      Ref: HostedZone
+    Export:
+      Name:
+        Fn::Sub: ${AWS::StackName}-HostedZoneId
+  NameServers:
+    Description: Name servers for the hosted zone
+    Value:
+      Fn::Join:
+        - ', '
+        - Fn::GetAtt:
+            - HostedZone
+            - NameServers
+  DomainName:
+    Description: Domain name
+    Value:
+      Ref: DomainName
+    Export:
+      Name:
+        Fn::Sub: ${AWS::StackName}-DomainName
+  PrimaryHealthCheckId:
+    Description: Primary health check ID
+    Value:
+      Ref: PrimaryHealthCheck
+    Export:
+      Name:
+        Fn::Sub: ${AWS::StackName}-PrimaryHealthCheck

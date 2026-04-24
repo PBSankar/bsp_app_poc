@@ -1,0 +1,498 @@
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'CloudWatch dashboard, alarms, and log groups for VPC, EC2, ECS, ALB, EKS'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: development
+    AllowedValues: [development, test, staging, production]
+  ProjectName:
+    Type: String
+    Default: MyProject
+  Ec2StackName:
+    Type: String
+  EcsStackName:
+    Type: String
+  EksStackName:
+    Type: String
+    Default: ''
+  AlbStackName:
+    Type: String
+    Default: ''
+  VpcStackName:
+    Type: String
+    Default: ''
+  AlarmEmail:
+    Type: String
+    Default: ''
+
+Conditions:
+  HasAlarmEmail: !Not [!Equals [!Ref AlarmEmail, '']]
+
+Resources:
+
+  PipelineLogsKMSKey:
+    Type: AWS::KMS::Key
+    Properties:
+      Description: KMS key for CloudWatch Logs and SNS encryption
+      EnableKeyRotation: true
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: Enable IAM Permissions
+            Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root'
+            Action: 'kms:*'
+            Resource: '*'
+          - Sid: Allow CloudWatch Logs
+            Effect: Allow
+            Principal:
+              Service: !Sub 'logs.${AWS::Region}.amazonaws.com'
+            Action:
+              - kms:Encrypt
+              - kms:Decrypt
+              - kms:GenerateDataKey
+              - kms:DescribeKey
+            Resource: '*'
+          - Sid: Allow SNS
+            Effect: Allow
+            Principal:
+              Service: sns.amazonaws.com
+            Action:
+              - kms:Decrypt
+              - kms:GenerateDataKey
+            Resource: '*'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-logs-key'
+        - Key: Environment
+          Value: !Ref Environment
+
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub '${ProjectName}-${Environment}-cw-alarms'
+      KmsMasterKeyId: !Ref PipelineLogsKMSKey
+
+  AlarmTopicSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlarmEmail
+    Properties:
+      TopicArn: !Ref AlarmTopic
+      Protocol: email
+      Endpoint: !Ref AlarmEmail
+
+  CodeBuildLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/codebuild/${ProjectName}-${Environment}'
+      RetentionInDays: 90
+      KmsKeyId: !GetAtt PipelineLogsKMSKey.Arn
+
+  PipelineLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/codepipeline/${ProjectName}-${Environment}'
+      RetentionInDays: 90
+      KmsKeyId: !GetAtt PipelineLogsKMSKey.Arn
+
+  EC2CPUAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: EC2 ASG CPU above 80%
+      Namespace: AWS/EC2
+      MetricName: CPUUtilization
+      Dimensions:
+        - Name: AutoScalingGroupName
+          Value:
+            Fn::ImportValue: !Sub '${Ec2StackName}-ASG'
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 80
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions:
+        - !Ref AlarmTopic
+      OKActions:
+        - !Ref AlarmTopic
+
+  EC2StatusCheckAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: EC2 status check failed
+      Namespace: AWS/EC2
+      MetricName: StatusCheckFailed
+      Dimensions:
+        - Name: AutoScalingGroupName
+          Value:
+            Fn::ImportValue: !Sub '${Ec2StackName}-ASG'
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      AlarmActions:
+        - !Ref AlarmTopic
+
+  EC2NetworkInAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: EC2 network inbound spike above 500MB in 5 min
+      Namespace: AWS/EC2
+      MetricName: NetworkIn
+      Dimensions:
+        - Name: AutoScalingGroupName
+          Value:
+            Fn::ImportValue: !Sub '${Ec2StackName}-ASG'
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 524288000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlarmTopic
+
+  ECSCPUAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: ECS CPU above 80%
+      Namespace: AWS/ECS
+      MetricName: CPUUtilization
+      Dimensions:
+        - Name: ClusterName
+          Value:
+            Fn::ImportValue: !Sub '${EcsStackName}-ClusterName'
+        - Name: ServiceName
+          Value:
+            Fn::ImportValue: !Sub '${EcsStackName}-ServiceName'
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 80
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions:
+        - !Ref AlarmTopic
+      OKActions:
+        - !Ref AlarmTopic
+
+  ECSMemoryAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: ECS memory above 80%
+      Namespace: AWS/ECS
+      MetricName: MemoryUtilization
+      Dimensions:
+        - Name: ClusterName
+          Value:
+            Fn::ImportValue: !Sub '${EcsStackName}-ClusterName'
+        - Name: ServiceName
+          Value:
+            Fn::ImportValue: !Sub '${EcsStackName}-ServiceName'
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 80
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions:
+        - !Ref AlarmTopic
+      OKActions:
+        - !Ref AlarmTopic
+
+  ECSRunningTaskAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: ECS has no running tasks
+      Namespace: AWS/ECS
+      MetricName: RunningTaskCount
+      Dimensions:
+        - Name: ClusterName
+          Value:
+            Fn::ImportValue: !Sub '${EcsStackName}-ClusterName'
+        - Name: ServiceName
+          Value:
+            Fn::ImportValue: !Sub '${EcsStackName}-ServiceName'
+      Statistic: Minimum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      AlarmActions:
+        - !Ref AlarmTopic
+
+  ALB5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: ALB 5xx errors above 10 in 5 min
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_ELB_5XX_Count
+      Dimensions:
+        - Name: LoadBalancer
+          Value:
+            Fn::ImportValue: !Sub '${AlbStackName}-ALBArn'
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 10
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlarmTopic
+
+  ALBLatencyAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: ALB response time above 2 seconds
+      Namespace: AWS/ApplicationELB
+      MetricName: TargetResponseTime
+      Dimensions:
+        - Name: LoadBalancer
+          Value:
+            Fn::ImportValue: !Sub '${AlbStackName}-ALBArn'
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 2
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlarmTopic
+
+  ALBUnhealthyHostAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: ALB has unhealthy targets
+      Namespace: AWS/ApplicationELB
+      MetricName: UnHealthyHostCount
+      Dimensions:
+        - Name: TargetGroup
+          Value:
+            Fn::ImportValue: !Sub '${AlbStackName}-TargetGroupArn'
+        - Name: LoadBalancer
+          Value:
+            Fn::ImportValue: !Sub '${AlbStackName}-ALBArn'
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlarmTopic
+
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub '${ProjectName}-${Environment}-overview'
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {
+              "type": "text",
+              "width": 24, "height": 1,
+              "properties": { "markdown": "# EC2 Metrics" }
+            },
+            {
+              "type": "metric",
+              "width": 8, "height": 6,
+              "properties": {
+                "title": "EC2 CPU Utilization",
+                "metrics": [["AWS/EC2","CPUUtilization","AutoScalingGroupName","${ProjectName}-${Environment}-simple-asg"]],
+                "period": 300, "stat": "Average", "region": "${AWS::Region}", "view": "timeSeries"
+              }
+            },
+            {
+              "type": "metric",
+              "width": 8, "height": 6,
+              "properties": {
+                "title": "EC2 Network In/Out",
+                "metrics": [
+                  ["AWS/EC2","NetworkIn","AutoScalingGroupName","${ProjectName}-${Environment}-simple-asg"],
+                  ["AWS/EC2","NetworkOut","AutoScalingGroupName","${ProjectName}-${Environment}-simple-asg"]
+                ],
+                "period": 300, "stat": "Average", "region": "${AWS::Region}", "view": "timeSeries"
+              }
+            },
+            {
+              "type": "metric",
+              "width": 8, "height": 6,
+              "properties": {
+                "title": "EBS Volume Read/Write Ops",
+                "metrics": [
+                  [{"expression":"SEARCH('{AWS/EBS,VolumeId} MetricName=\"VolumeReadOps\"', 'Sum', 300)","id":"e1","label":"ReadOps"}],
+                  [{"expression":"SEARCH('{AWS/EBS,VolumeId} MetricName=\"VolumeWriteOps\"', 'Sum', 300)","id":"e2","label":"WriteOps"}]
+                ],
+                "period": 300, "stat": "Sum", "region": "${AWS::Region}", "view": "timeSeries"
+              }
+            },
+            {
+              "type": "text",
+              "width": 24, "height": 1,
+              "properties": { "markdown": "# ECS Metrics (Test)" }
+            },
+            {
+              "type": "metric",
+              "width": 8, "height": 6,
+              "properties": {
+                "title": "ECS CPU and Memory",
+                "metrics": [
+                  ["AWS/ECS","CPUUtilization","ClusterName","${ProjectName}-ecs-cluster-${Environment}","ServiceName","${ProjectName}-service-${Environment}"],
+                  ["AWS/ECS","MemoryUtilization","ClusterName","${ProjectName}-ecs-cluster-${Environment}","ServiceName","${ProjectName}-service-${Environment}"]
+                ],
+                "period": 300, "stat": "Average", "region": "${AWS::Region}", "view": "timeSeries"
+              }
+            },
+            {
+              "type": "metric",
+              "width": 8, "height": 6,
+              "properties": {
+                "title": "ECS Running Task Count",
+                "metrics": [
+                  ["ECS/ContainerInsights","RunningTaskCount","ClusterName","${ProjectName}-ecs-cluster-${Environment}","ServiceName","${ProjectName}-service-${Environment}"],
+                  ["ECS/ContainerInsights","DesiredTaskCount","ClusterName","${ProjectName}-ecs-cluster-${Environment}","ServiceName","${ProjectName}-service-${Environment}"]
+                ],
+                "period": 60, "stat": "Average", "region": "${AWS::Region}", "view": "timeSeries"
+              }
+            },
+            {
+              "type": "text",
+              "width": 24, "height": 1,
+              "properties": { "markdown": "# ALB Metrics (Test)" }
+            },
+            {
+              "type": "metric",
+              "width": 8, "height": 6,
+              "properties": {
+                "title": "ALB Request Count",
+                "metrics": [
+                  [{"expression":"SEARCH('{AWS/ApplicationELB,LoadBalancer} MetricName=\"RequestCount\" poc-alb', 'Sum', 60)","id":"e1","label":"RequestCount"}]
+                ],
+                "region": "${AWS::Region}", "view": "timeSeries"
+              }
+            },
+            {
+              "type": "metric",
+              "width": 8, "height": 6,
+              "properties": {
+                "title": "ALB Response Time",
+                "metrics": [
+                  [{"expression":"SEARCH('{AWS/ApplicationELB,LoadBalancer} MetricName=\"TargetResponseTime\" poc-alb', 'Average', 60)","id":"e1","label":"ResponseTime"}]
+                ],
+                "region": "${AWS::Region}", "view": "timeSeries"
+              }
+            },
+            {
+              "type": "metric",
+              "width": 8, "height": 6,
+              "properties": {
+                "title": "ALB HTTP 2xx/4xx/5xx",
+                "metrics": [
+                  [{"expression":"SEARCH('{AWS/ApplicationELB,LoadBalancer} MetricName=\"HTTPCode_Target_2XX_Count\" poc-alb', 'Sum', 60)","id":"e1","label":"2xx","color":"#2ca02c"}],
+                  [{"expression":"SEARCH('{AWS/ApplicationELB,LoadBalancer} MetricName=\"HTTPCode_ELB_4XX_Count\" poc-alb', 'Sum', 60)","id":"e2","label":"4xx","color":"#ff9900"}],
+                  [{"expression":"SEARCH('{AWS/ApplicationELB,LoadBalancer} MetricName=\"HTTPCode_ELB_5XX_Count\" poc-alb', 'Sum', 60)","id":"e3","label":"5xx","color":"#d13212"}]
+                ],
+                "region": "${AWS::Region}", "view": "timeSeries"
+              }
+            },
+            {
+              "type": "text",
+              "width": 24, "height": 1,
+              "properties": { "markdown": "# EKS Metrics (Production)" }
+            },
+            {
+              "type": "metric",
+              "width": 8, "height": 6,
+              "properties": {
+                "title": "EKS Node CPU and Memory",
+                "metrics": [
+                  ["ContainerInsights","node_cpu_utilization","ClusterName","${ProjectName}-eks-cluster-production"],
+                  ["ContainerInsights","node_memory_utilization","ClusterName","${ProjectName}-eks-cluster-production"]
+                ],
+                "period": 300, "stat": "Average", "region": "${AWS::Region}", "view": "timeSeries"
+              }
+            },
+            {
+              "type": "metric",
+              "width": 8, "height": 6,
+              "properties": {
+                "title": "EKS Pod Count and Restarts",
+                "metrics": [
+                  ["ContainerInsights","pod_number_of_running_containers","ClusterName","${ProjectName}-eks-cluster-production"],
+                  ["ContainerInsights","pod_number_of_container_restarts","ClusterName","${ProjectName}-eks-cluster-production"]
+                ],
+                "period": 300, "stat": "Average", "region": "${AWS::Region}", "view": "timeSeries"
+              }
+            },
+            {
+              "type": "metric",
+              "width": 8, "height": 6,
+              "properties": {
+                "title": "EKS Cluster Node Count",
+                "metrics": [
+                  ["ContainerInsights","cluster_node_count","ClusterName","${ProjectName}-eks-cluster-production"],
+                  ["ContainerInsights","cluster_failed_node_count","ClusterName","${ProjectName}-eks-cluster-production"]
+                ],
+                "period": 300, "stat": "Average", "region": "${AWS::Region}", "view": "timeSeries"
+              }
+            },
+            {
+              "type": "text",
+              "width": 24, "height": 1,
+              "properties": { "markdown": "# Logs" }
+            },
+            {
+              "type": "log",
+              "width": 12, "height": 6,
+              "properties": {
+                "title": "ECS Container Logs (live)",
+                "query": "SOURCE '/ecs/${ProjectName}-ecs-cluster-${Environment}' | fields @timestamp, @message | sort @timestamp desc | limit 50",
+                "region": "${AWS::Region}", "view": "table"
+              }
+            },
+            {
+              "type": "log",
+              "width": 12, "height": 6,
+              "properties": {
+                "title": "EKS App Logs (Container Insights)",
+                "query": "SOURCE '/aws/containerinsights/${ProjectName}-eks-cluster-production/application' | fields @timestamp, log | sort @timestamp desc | limit 50",
+                "region": "${AWS::Region}", "view": "table"
+              }
+            },
+            {
+              "type": "log",
+              "width": 12, "height": 6,
+              "properties": {
+                "title": "VPC Flow Log Summary",
+                "query": "SOURCE '/vpc/${ProjectName}-${Environment}-flow-logs' | stats count(*) as flows by srcAddr, dstAddr, action | sort flows desc | limit 20",
+                "region": "${AWS::Region}", "view": "table"
+              }
+            },
+            {
+              "type": "log",
+              "width": 12, "height": 6,
+              "properties": {
+                "title": "CodeBuild Failure Count",
+                "query": "fields @timestamp, @message | filter @message like /FAILED/ or @message like /ERROR/ or @message like /exit status/ | stats count(*) as failures by bin(1h) | sort bin(1h) desc",
+                "region": "${AWS::Region}", "view": "bar",
+                "logGroupNames": ["/codebuild/${ProjectName}-security-scan", "/codebuild/${ProjectName}-apply", "/codebuild/${ProjectName}-validate", "/codebuild/${ProjectName}-plan"]
+              }
+            }
+          ]
+        }
+
+Outputs:
+  DashboardUrl:
+    Description: CloudWatch Dashboard URL
+    Value: !Sub 'https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home#dashboards:name=${ProjectName}-${Environment}-overview'
+  AlarmTopicArn:
+    Description: SNS topic ARN for CloudWatch alarms
+    Value: !Ref AlarmTopic
+    Export:
+      Name: !Sub '${AWS::StackName}-AlarmTopic'
+  KmsKeyArn:
+    Description: KMS key ARN for log encryption
+    Value: !GetAtt PipelineLogsKMSKey.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-KmsKeyArn'

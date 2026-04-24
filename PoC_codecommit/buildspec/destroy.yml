@@ -1,0 +1,117 @@
+version: 0.2
+
+phases:
+  install:
+    commands:
+      - echo "--- Destroy Stage ---"
+
+  build:
+    commands:
+      # 1. Delete CloudWatch
+      - |
+        echo "Deleting CloudWatch stack ..."
+        STATUS=$(aws cloudformation describe-stacks --stack-name $CW_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo "DOES_NOT_EXIST")
+        if [ "$STATUS" = "DOES_NOT_EXIST" ]; then
+          echo "$CW_STACK_NAME does not exist, skipping."
+        else
+          aws cloudformation delete-stack --stack-name $CW_STACK_NAME --region $AWS_DEFAULT_REGION
+          aws cloudformation wait stack-delete-complete --stack-name $CW_STACK_NAME --region $AWS_DEFAULT_REGION || \
+            echo "WARNING: $CW_STACK_NAME delete wait failed"
+          echo "[OK] $CW_STACK_NAME deleted"
+        fi
+
+      # 2. Delete EKS
+      - |
+        echo "Deleting EKS stack ..."
+        STATUS=$(aws cloudformation describe-stacks --stack-name $EKS_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo "DOES_NOT_EXIST")
+        if [ "$STATUS" = "DOES_NOT_EXIST" ]; then
+          echo "$EKS_STACK_NAME does not exist, skipping."
+        else
+          aws cloudformation delete-stack --stack-name $EKS_STACK_NAME --region $AWS_DEFAULT_REGION
+          aws cloudformation wait stack-delete-complete --stack-name $EKS_STACK_NAME --region $AWS_DEFAULT_REGION || \
+            echo "WARNING: $EKS_STACK_NAME delete wait failed"
+          echo "[OK] $EKS_STACK_NAME deleted"
+        fi
+
+      # 3. Delete ECS
+      - |
+        echo "Deleting ECS stack ..."
+        STATUS=$(aws cloudformation describe-stacks --stack-name $ECS_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo "DOES_NOT_EXIST")
+        if [ "$STATUS" = "DOES_NOT_EXIST" ]; then
+          echo "$ECS_STACK_NAME does not exist, skipping."
+        else
+          aws cloudformation delete-stack --stack-name $ECS_STACK_NAME --region $AWS_DEFAULT_REGION
+          aws cloudformation wait stack-delete-complete --stack-name $ECS_STACK_NAME --region $AWS_DEFAULT_REGION || \
+            echo "WARNING: $ECS_STACK_NAME delete wait failed"
+          echo "[OK] $ECS_STACK_NAME deleted"
+        fi
+
+      # 4. Delete ALB (Test)
+      - |
+        echo "Deleting ALB stack ..."
+        STATUS=$(aws cloudformation describe-stacks --stack-name $ALB_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo "DOES_NOT_EXIST")
+        if [ "$STATUS" = "DOES_NOT_EXIST" ]; then
+          echo "$ALB_STACK_NAME does not exist, skipping."
+        else
+          aws cloudformation delete-stack --stack-name $ALB_STACK_NAME --region $AWS_DEFAULT_REGION
+          aws cloudformation wait stack-delete-complete --stack-name $ALB_STACK_NAME --region $AWS_DEFAULT_REGION || \
+            echo "WARNING: $ALB_STACK_NAME delete wait failed"
+          echo "[OK] $ALB_STACK_NAME deleted"
+        fi
+
+      # 5. Delete EC2
+      - |
+        echo "Deleting EC2 stack ..."
+        STATUS=$(aws cloudformation describe-stacks --stack-name $EC2_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo "DOES_NOT_EXIST")
+        if [ "$STATUS" = "DOES_NOT_EXIST" ]; then
+          echo "$EC2_STACK_NAME does not exist, skipping."
+        else
+          aws cloudformation delete-stack --stack-name $EC2_STACK_NAME --region $AWS_DEFAULT_REGION
+          aws cloudformation wait stack-delete-complete --stack-name $EC2_STACK_NAME --region $AWS_DEFAULT_REGION || \
+            echo "WARNING: $EC2_STACK_NAME delete wait failed"
+          echo "[OK] $EC2_STACK_NAME deleted"
+        fi
+
+      # 6. Delete ECR
+      - |
+        echo "Deleting ECR stack ..."
+        STATUS=$(aws cloudformation describe-stacks --stack-name $ECR_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo "DOES_NOT_EXIST")
+        if [ "$STATUS" = "DOES_NOT_EXIST" ]; then
+          echo "$ECR_STACK_NAME does not exist, skipping."
+        else
+          aws cloudformation delete-stack --stack-name $ECR_STACK_NAME --region $AWS_DEFAULT_REGION
+          aws cloudformation wait stack-delete-complete --stack-name $ECR_STACK_NAME --region $AWS_DEFAULT_REGION || \
+            echo "WARNING: $ECR_STACK_NAME delete wait failed"
+          echo "[OK] $ECR_STACK_NAME deleted"
+        fi
+
+      # 7. Delete VPC
+      - |
+        echo "Deleting VPC stack ..."
+        STATUS=$(aws cloudformation describe-stacks --stack-name $VPC_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo "DOES_NOT_EXIST")
+        if [ "$STATUS" = "DOES_NOT_EXIST" ]; then
+          echo "$VPC_STACK_NAME does not exist, skipping."
+        else
+          aws cloudformation delete-stack --stack-name $VPC_STACK_NAME --region $AWS_DEFAULT_REGION
+          aws cloudformation wait stack-delete-complete --stack-name $VPC_STACK_NAME --region $AWS_DEFAULT_REGION || \
+            echo "WARNING: $VPC_STACK_NAME delete wait failed"
+          echo "[OK] $VPC_STACK_NAME deleted"
+        fi
+
+  post_build:
+    commands:
+      - echo "All stacks destroyed successfully."

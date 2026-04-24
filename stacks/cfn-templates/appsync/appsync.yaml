@@ -1,0 +1,226 @@
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Production-ready AppSync GraphQL API with DynamoDB'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: production
+  ApiName:
+    Type: String
+    Default: MyGraphQLAPI
+  AuthenticationType:
+    Type: String
+    Default: API_KEY
+    AllowedValues: [API_KEY, AWS_IAM, AMAZON_COGNITO_USER_POOLS, OPENID_CONNECT]
+  LogLevel:
+    Type: String
+    Default: ALL
+    AllowedValues: [NONE, ERROR, ALL]
+  EnableXRay:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+  ApiKeyExpiryEpoch:
+    Type: Number
+    Default: 1893456000
+    Description: Unix epoch time when API key expires (2030-01-01)
+  ProjectName:
+    Type: String
+    Default: MyProject
+  Owner:
+    Type: String
+    Default: DevOps
+
+Resources:
+  GraphQLApi:
+    Type: AWS::AppSync::GraphQLApi
+    Properties:
+      Name: !Sub '${ApiName}-${Environment}'
+      AuthenticationType: !Ref AuthenticationType
+      LogConfig:
+        CloudWatchLogsRoleArn: !GetAtt AppSyncLogsRole.Arn
+        FieldLogLevel: !Ref LogLevel
+        ExcludeVerboseContent: false
+      XrayEnabled: !Ref EnableXRay
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-appsync'
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Owner
+          Value: !Ref Owner
+
+  ApiKey:
+    Type: AWS::AppSync::ApiKey
+    Properties:
+      ApiId: !GetAtt GraphQLApi.ApiId
+      Description: API Key for GraphQL API
+      Expires: !Ref ApiKeyExpiryEpoch
+
+  AppSyncLogsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: appsync.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSAppSyncPushToCloudWatchLogs
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-appsync-logs-role'
+        - Key: Environment
+          Value: !Ref Environment
+
+  DataSourceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: appsync.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: DynamoDBAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - 'dynamodb:GetItem'
+                  - 'dynamodb:PutItem'
+                  - 'dynamodb:UpdateItem'
+                  - 'dynamodb:DeleteItem'
+                  - 'dynamodb:Query'
+                  - 'dynamodb:Scan'
+                Resource: !GetAtt DataTable.Arn
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-appsync-datasource-role'
+        - Key: Environment
+          Value: !Ref Environment
+
+  DataTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub '${ApiName}-${Environment}-data'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-appsync-table'
+        - Key: Environment
+          Value: !Ref Environment
+
+  DataSource:
+    Type: AWS::AppSync::DataSource
+    Properties:
+      ApiId: !GetAtt GraphQLApi.ApiId
+      Name: DataTableSource
+      Type: AMAZON_DYNAMODB
+      ServiceRoleArn: !GetAtt DataSourceRole.Arn
+      DynamoDBConfig:
+        TableName: !Ref DataTable
+        AwsRegion: !Ref AWS::Region
+
+  GraphQLSchema:
+    Type: AWS::AppSync::GraphQLSchema
+    Properties:
+      ApiId: !GetAtt GraphQLApi.ApiId
+      Definition: |
+        type Item {
+          id: ID!
+          name: String!
+          description: String
+          createdAt: String
+        }
+
+        type Query {
+          getItem(id: ID!): Item
+          listItems: [Item]
+        }
+
+        type Mutation {
+          createItem(id: ID!, name: String!, description: String): Item
+          updateItem(id: ID!, name: String, description: String): Item
+          deleteItem(id: ID!): Item
+        }
+
+        schema {
+          query: Query
+          mutation: Mutation
+        }
+
+  GetItemResolver:
+    Type: AWS::AppSync::Resolver
+    Properties:
+      ApiId: !GetAtt GraphQLApi.ApiId
+      TypeName: Query
+      FieldName: getItem
+      DataSourceName: !GetAtt DataSource.Name
+      RequestMappingTemplate: |
+        {
+          "version": "2017-02-28",
+          "operation": "GetItem",
+          "key": {
+            "id": $util.dynamodb.toDynamoDBJson($ctx.args.id)
+          }
+        }
+      ResponseMappingTemplate: |
+        $util.toJson($ctx.result)
+
+  CreateItemResolver:
+    Type: AWS::AppSync::Resolver
+    Properties:
+      ApiId: !GetAtt GraphQLApi.ApiId
+      TypeName: Mutation
+      FieldName: createItem
+      DataSourceName: !GetAtt DataSource.Name
+      RequestMappingTemplate: |
+        {
+          "version": "2017-02-28",
+          "operation": "PutItem",
+          "key": {
+            "id": $util.dynamodb.toDynamoDBJson($ctx.args.id)
+          },
+          "attributeValues": {
+            "name": $util.dynamodb.toDynamoDBJson($ctx.args.name),
+            "description": $util.dynamodb.toDynamoDBJson($ctx.args.description),
+            "createdAt": $util.dynamodb.toDynamoDBJson($util.time.nowISO8601())
+          }
+        }
+      ResponseMappingTemplate: |
+        $util.toJson($ctx.result)
+
+Outputs:
+  GraphQLApiId:
+    Description: GraphQL API ID
+    Value: !GetAtt GraphQLApi.ApiId
+    Export:
+      Name: !Sub '${AWS::StackName}-ApiId'
+  GraphQLApiUrl:
+    Description: GraphQL API URL
+    Value: !GetAtt GraphQLApi.GraphQLUrl
+    Export:
+      Name: !Sub '${AWS::StackName}-ApiUrl'
+  ApiKey:
+    Description: API Key
+    Value: !GetAtt ApiKey.ApiKey
+  TableName:
+    Description: DynamoDB table name
+    Value: !Ref DataTable
+    Export:
+      Name: !Sub '${AWS::StackName}-TableName'

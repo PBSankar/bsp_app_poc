@@ -1,0 +1,491 @@
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Production-ready EKS cluster with managed node groups'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: production
+    AllowedValues: [development, test, staging, production]
+  VPCStackName:
+    Type: String
+    Description: VPC stack name for imports
+  ClusterName:
+    Type: String
+    Default: my-eks-cluster
+  KubernetesVersion:
+    Type: String
+    Default: '1.32'
+    AllowedValues: ['1.30', '1.31', '1.32']
+  NodeInstanceType:
+    Type: String
+    Default: t3.medium
+    AllowedValues: [t3.medium, t3.large, m5.large, m5.xlarge, m5.2xlarge]
+  NodeGroupMinSize:
+    Type: Number
+    Default: 2
+    MinValue: 1
+    MaxValue: 100
+  NodeGroupMaxSize:
+    Type: Number
+    Default: 6
+    MinValue: 1
+    MaxValue: 100
+  NodeGroupDesiredSize:
+    Type: Number
+    Default: 3
+    MinValue: 1
+    MaxValue: 100
+  NodeVolumeSize:
+    Type: Number
+    Default: 50
+    MinValue: 20
+    MaxValue: 1024
+  EnableClusterLogging:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+  ProjectName:
+    Type: String
+    Default: MyProject
+  Owner:
+    Type: String
+    Default: DevOps
+  LogRetentionDays:
+    Type: Number
+    Default: 30
+    AllowedValues: [7, 14, 30, 60, 90, 120]
+
+Conditions:
+  EnableClusterLoggingCondition: !Equals [!Ref EnableClusterLogging, 'true']
+
+Resources:
+  EKSClusterRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: eks.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonEKSClusterPolicy
+        - arn:aws:iam::aws:policy/AmazonEKSVPCResourceController
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-eks-cluster-role'
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref Owner
+
+  EKSClusterSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group for EKS cluster control plane
+      VpcId:
+        Fn::ImportValue: !Sub '${VPCStackName}-VPCId'
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 10.0.0.0/16
+          Description: Allow HTTPS from VPC to EKS API server
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+          Description: Allow outbound HTTPS for EKS API
+        - IpProtocol: tcp
+          FromPort: 10250
+          ToPort: 10250
+          CidrIp: 10.0.0.0/16
+          Description: Allow kubelet communication to worker nodes
+        - IpProtocol: tcp
+          FromPort: 53
+          ToPort: 53
+          CidrIp: 10.0.0.0/16
+          Description: Allow DNS TCP to VPC
+        - IpProtocol: udp
+          FromPort: 53
+          ToPort: 53
+          CidrIp: 10.0.0.0/16
+          Description: Allow DNS UDP to VPC
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-eks-cluster-sg'
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref Owner
+
+# ── CloudWatch Log Group for EKS Control Plane ───────────────────────────────
+  EKSControlPlaneLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/eks/${ClusterName}-${Environment}/cluster'
+      RetentionInDays: !Ref LogRetentionDays
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+
+# ── CloudWatch Log Group for EKS Application (Fluent Bit) ────────────────────
+  EKSAppLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/eks/${ClusterName}-${Environment}/app'
+      RetentionInDays: !Ref LogRetentionDays
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+
+# ── CloudWatch Log Group for EKS Host (node-level) ───────────────────────────
+  EKSHostLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/eks/${ClusterName}-${Environment}/host'
+      RetentionInDays: !Ref LogRetentionDays
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+
+# ── CloudWatch Log Group for EKS Dataplane ────────────────────────────────────
+  EKSDataplaneLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/eks/${ClusterName}-${Environment}/dataplane'
+      RetentionInDays: !Ref LogRetentionDays
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+
+  EKSCluster:
+    Type: AWS::EKS::Cluster
+    DependsOn: EKSControlPlaneLogGroup
+    Properties:
+      Name: !Sub '${ClusterName}-${Environment}'
+      Version: !Ref KubernetesVersion
+      RoleArn: !GetAtt EKSClusterRole.Arn
+      ResourcesVpcConfig:
+        SecurityGroupIds:
+          - !Ref EKSClusterSecurityGroup
+        SubnetIds:
+          - Fn::ImportValue: !Sub '${VPCStackName}-PrivateSubnet1'
+          - Fn::ImportValue: !Sub '${VPCStackName}-PrivateSubnet2'
+        EndpointPublicAccess: true
+        EndpointPrivateAccess: true
+        PublicAccessCidrs:
+          - 0.0.0.0/0
+      Logging: !If
+        - EnableClusterLoggingCondition
+        - ClusterLogging:
+            EnabledTypes:
+              - Type: api
+              - Type: audit
+              - Type: authenticator
+              - Type: controllerManager
+              - Type: scheduler
+        - !Ref AWS::NoValue
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-eks-cluster'
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref Owner
+
+  NodeInstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy
+        - arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy
+        - arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+        - arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-eks-node-role'
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref Owner
+
+  NodeGroup:
+    Type: AWS::EKS::Nodegroup
+    Properties:
+      ClusterName: !Ref EKSCluster
+      NodegroupName: !Sub '${ClusterName}-${Environment}-nodegroup'
+      NodeRole: !GetAtt NodeInstanceRole.Arn
+      Subnets:
+        - Fn::ImportValue: !Sub '${VPCStackName}-PrivateSubnet1'
+        - Fn::ImportValue: !Sub '${VPCStackName}-PrivateSubnet2'
+      ScalingConfig:
+        MinSize: !Ref NodeGroupMinSize
+        MaxSize: !Ref NodeGroupMaxSize
+        DesiredSize: !Ref NodeGroupDesiredSize
+      InstanceTypes:
+        - !Ref NodeInstanceType
+      DiskSize: !Ref NodeVolumeSize
+      AmiType: AL2_x86_64
+      UpdateConfig:
+        MaxUnavailable: 1
+      Labels:
+        Environment: !Ref Environment
+        NodeGroup: primary
+      Tags:
+        Name: !Sub '${ProjectName}-${Environment}-eks-node'
+        Environment: !Ref Environment
+        Project: !Ref ProjectName
+        Owner: !Ref Owner
+
+  OIDCProvider:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: !GetAtt EKSCluster.OpenIdConnectIssuerUrl
+      ClientIdList:
+        - sts.amazonaws.com
+      ThumbprintList:
+        - 9e99a48a9960b14926bb7f3b02e22da2b0ab7280
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-oidc'
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: !Ref Owner
+
+# ── IRSA: Fluent Bit Role (for pod log shipping to CloudWatch) ────────────────
+  FluentBitRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-${Environment}-fluent-bit-role'
+      AssumeRolePolicyDocument:
+        Fn::Sub:
+          - |
+            {
+              "Version": "2012-10-17",
+              "Statement": [{
+                "Effect": "Allow",
+                "Principal": { "Federated": "${OIDCProviderArn}" },
+                "Action": "sts:AssumeRoleWithWebIdentity",
+                "Condition": {
+                  "StringEquals": {
+                    "${OIDCIssuer}:sub": "system:serviceaccount:amazon-cloudwatch:fluent-bit",
+                    "${OIDCIssuer}:aud": "sts.amazonaws.com"
+                  }
+                }
+              }]
+            }
+          - OIDCProviderArn: !Ref OIDCProvider
+            OIDCIssuer: !Select
+              - 1
+              - !Split
+                - '//'
+                - !GetAtt EKSCluster.OpenIdConnectIssuerUrl
+      Policies:
+        - PolicyName: FluentBitCloudWatchPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                  - logs:DescribeLogGroups
+                  - logs:DescribeLogStreams
+                  - logs:PutRetentionPolicy
+                Resource: '*'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-fluent-bit-role'
+        - Key: Environment
+          Value: !Ref Environment
+
+# ── IRSA: CloudWatch Agent Role (for Container Insights metrics) ──────────────
+  CloudWatchAgentRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-${Environment}-cwagent-role'
+      AssumeRolePolicyDocument:
+        Fn::Sub:
+          - |
+            {
+              "Version": "2012-10-17",
+              "Statement": [{
+                "Effect": "Allow",
+                "Principal": { "Federated": "${OIDCProviderArn}" },
+                "Action": "sts:AssumeRoleWithWebIdentity",
+                "Condition": {
+                  "StringEquals": {
+                    "${OIDCIssuer}:sub": "system:serviceaccount:amazon-cloudwatch:cloudwatch-agent",
+                    "${OIDCIssuer}:aud": "sts.amazonaws.com"
+                  }
+                }
+              }]
+            }
+          - OIDCProviderArn: !Ref OIDCProvider
+            OIDCIssuer: !Select
+              - 1
+              - !Split
+                - '//'
+                - !GetAtt EKSCluster.OpenIdConnectIssuerUrl
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-cwagent-role'
+        - Key: Environment
+          Value: !Ref Environment
+
+# ── EKS CloudWatch Alarms ─────────────────────────────────────────────────────
+  EKSClusterFailedNodeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${ProjectName}-${Environment}-eks-failed-nodes'
+      AlarmDescription: EKS cluster has failed nodes
+      MetricName: cluster_failed_node_count
+      Namespace: ContainerInsights
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 1
+      Dimensions:
+        - Name: ClusterName
+          Value: !Ref EKSCluster
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+
+  EKSNodeCPUAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${ProjectName}-${Environment}-eks-node-cpu-high'
+      AlarmDescription: EKS node CPU utilization above 80%
+      MetricName: node_cpu_utilization
+      Namespace: ContainerInsights
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 80
+      Dimensions:
+        - Name: ClusterName
+          Value: !Ref EKSCluster
+      ComparisonOperator: GreaterThanThreshold
+
+  EKSNodeMemoryAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${ProjectName}-${Environment}-eks-node-memory-high'
+      AlarmDescription: EKS node memory utilization above 80%
+      MetricName: node_memory_utilization
+      Namespace: ContainerInsights
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 80
+      Dimensions:
+        - Name: ClusterName
+          Value: !Ref EKSCluster
+      ComparisonOperator: GreaterThanThreshold
+
+  EKSPodCPUAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${ProjectName}-${Environment}-eks-pod-cpu-high'
+      AlarmDescription: EKS pod CPU utilization above 80%
+      MetricName: pod_cpu_utilization
+      Namespace: ContainerInsights
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 80
+      Dimensions:
+        - Name: ClusterName
+          Value: !Ref EKSCluster
+      ComparisonOperator: GreaterThanThreshold
+
+  EKSPodMemoryAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${ProjectName}-${Environment}-eks-pod-memory-high'
+      AlarmDescription: EKS pod memory utilization above 80%
+      MetricName: pod_memory_utilization
+      Namespace: ContainerInsights
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 80
+      Dimensions:
+        - Name: ClusterName
+          Value: !Ref EKSCluster
+      ComparisonOperator: GreaterThanThreshold
+
+Outputs:
+  ClusterName:
+    Description: EKS cluster name
+    Value: !Ref EKSCluster
+    Export:
+      Name: !Sub '${AWS::StackName}-ClusterName'
+  ClusterEndpoint:
+    Description: EKS cluster endpoint
+    Value: !GetAtt EKSCluster.Endpoint
+    Export:
+      Name: !Sub '${AWS::StackName}-Endpoint'
+  ClusterSecurityGroupId:
+    Description: Security group ID
+    Value: !Ref EKSClusterSecurityGroup
+    Export:
+      Name: !Sub '${AWS::StackName}-SecurityGroup'
+  OIDCProviderArn:
+    Description: OIDC provider ARN
+    Value: !Ref OIDCProvider
+    Export:
+      Name: !Sub '${AWS::StackName}-OIDCProvider'
+  NodeInstanceRoleArn:
+    Description: Node instance role ARN
+    Value: !GetAtt NodeInstanceRole.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-NodeRole'
+  FluentBitRoleArn:
+    Description: Fluent Bit IRSA role ARN for pod log shipping
+    Value: !GetAtt FluentBitRole.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-FluentBitRole'
+  CloudWatchAgentRoleArn:
+    Description: CloudWatch Agent IRSA role ARN for Container Insights
+    Value: !GetAtt CloudWatchAgentRole.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-CWAgentRole'
+  EKSAppLogGroupName:
+    Description: CloudWatch Log Group for EKS application logs
+    Value: !Ref EKSAppLogGroup
+    Export:
+      Name: !Sub '${AWS::StackName}-AppLogGroup'

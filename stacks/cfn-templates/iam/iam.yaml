@@ -1,0 +1,187 @@
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Production-ready IAM roles, policies, and groups'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: production
+  ProjectName:
+    Type: String
+    Default: MyProject
+
+Resources:
+  DevelopersGroup:
+    Type: AWS::IAM::Group
+    Properties:
+      GroupName: !Sub '${ProjectName}-${Environment}-developers'
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/ReadOnlyAccess
+
+  AdminsGroup:
+    Type: AWS::IAM::Group
+    Properties:
+      GroupName: !Sub '${ProjectName}-${Environment}-admins'
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AdministratorAccess
+
+  ReadOnlyRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-${Environment}-readonly-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root'
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                'sts:ExternalId': !Sub '${ProjectName}-readonly'
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/ReadOnlyAccess
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-readonly-role'
+        - Key: Environment
+          Value: !Ref Environment
+
+  PowerUserRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-${Environment}-poweruser-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root'
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/PowerUserAccess
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-poweruser-role'
+        - Key: Environment
+          Value: !Ref Environment
+
+  S3AccessPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub '${ProjectName}-${Environment}-s3-access'
+      Description: Policy for S3 access
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action:
+              - 's3:GetObject'
+              - 's3:PutObject'
+              - 's3:DeleteObject'
+            Resource: !Sub 'arn:aws:s3:::${ProjectName}-${Environment}-*/*'
+          - Effect: Allow
+            Action:
+              - 's3:ListBucket'
+            Resource: !Sub 'arn:aws:s3:::${ProjectName}-${Environment}-*'
+
+  DynamoDBAccessPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub '${ProjectName}-${Environment}-dynamodb-access'
+      Description: Policy for DynamoDB access
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action:
+              - 'dynamodb:GetItem'
+              - 'dynamodb:PutItem'
+              - 'dynamodb:UpdateItem'
+              - 'dynamodb:DeleteItem'
+              - 'dynamodb:Query'
+              - 'dynamodb:Scan'
+            Resource: !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectName}-${Environment}-*'
+
+  SecretsManagerAccessPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub '${ProjectName}-${Environment}-secrets-access'
+      Description: Policy for Secrets Manager access
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action:
+              - 'secretsmanager:GetSecretValue'
+              - 'secretsmanager:DescribeSecret'
+            Resource: !Sub 'arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${ProjectName}/${Environment}/*'
+
+  ApplicationRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-${Environment}-app-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service:
+                - ec2.amazonaws.com
+                - ecs-tasks.amazonaws.com
+                - lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref S3AccessPolicy
+        - !Ref DynamoDBAccessPolicy
+        - !Ref SecretsManagerAccessPolicy
+        - arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-app-role'
+        - Key: Environment
+          Value: !Ref Environment
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: !Sub '${ProjectName}-${Environment}-instance-profile'
+      Roles:
+        - !Ref ApplicationRole
+
+  # NOTE: AWS IAM Account Password Policy cannot be managed via CloudFormation.
+  # Set it via CLI after deployment:
+  # aws iam update-account-password-policy \
+  #   --minimum-password-length 14 \
+  #   --require-symbols --require-numbers \
+  #   --require-uppercase-characters --require-lowercase-characters \
+  #   --allow-users-to-change-password \
+  #   --max-password-age 90 \
+  #   --password-reuse-prevention 5
+
+Outputs:
+  DevelopersGroupName:
+    Description: Developers group name
+    Value: !Ref DevelopersGroup
+    Export:
+      Name: !Sub '${AWS::StackName}-DevelopersGroup'
+  AdminsGroupName:
+    Description: Admins group name
+    Value: !Ref AdminsGroup
+    Export:
+      Name: !Sub '${AWS::StackName}-AdminsGroup'
+  ApplicationRoleArn:
+    Description: Application role ARN
+    Value: !GetAtt ApplicationRole.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-ApplicationRole'
+  InstanceProfileArn:
+    Description: Instance profile ARN
+    Value: !GetAtt InstanceProfile.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-InstanceProfile'
+  ReadOnlyRoleArn:
+    Description: Read-only role ARN
+    Value: !GetAtt ReadOnlyRole.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-ReadOnlyRole'

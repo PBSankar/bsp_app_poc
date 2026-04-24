@@ -1,0 +1,259 @@
+﻿version: 0.2
+
+env:
+  variables:
+    CFN_TEMPLATES_PATH: "stacks/cfn-templates"
+
+phases:
+  install:
+    commands:
+      - echo "--- Plan Stage ---"
+
+  pre_build:
+    commands:
+      - echo "Uploading templates to s3://$TEMPLATES_BUCKET ..."
+      - |
+        aws s3 sync $CFN_TEMPLATES_PATH s3://$TEMPLATES_BUCKET/cfn-templates \
+          --region $AWS_DEFAULT_REGION --exclude "*" --include "*.yaml" --delete
+
+  build:
+    commands:
+      - echo "Creating change set for ECR stack ..."
+      - |
+        STATUS=$(aws cloudformation describe-stacks --stack-name $ECR_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo "DOES_NOT_EXIST")
+        case $STATUS in
+          ROLLBACK_COMPLETE|ROLLBACK_FAILED|CREATE_FAILED|REVIEW_IN_PROGRESS)
+            echo "Stack $ECR_STACK_NAME is in $STATUS - deleting before plan ..."
+            aws cloudformation delete-stack --stack-name $ECR_STACK_NAME --region $AWS_DEFAULT_REGION
+            aws cloudformation wait stack-delete-complete --stack-name $ECR_STACK_NAME --region $AWS_DEFAULT_REGION
+            STATUS="DOES_NOT_EXIST"
+            ;;
+        esac
+        if [ "$STATUS" = "DOES_NOT_EXIST" ]; then ECR_CS_TYPE="CREATE"; else ECR_CS_TYPE="UPDATE"; fi
+        echo "Change set type for ECR: $ECR_CS_TYPE"
+        aws cloudformation create-change-set \
+          --stack-name $ECR_STACK_NAME \
+          --change-set-name plan-ecr-$(date +%Y%m%d%H%M%S) \
+          --template-url https://$TEMPLATES_BUCKET.s3.$AWS_DEFAULT_REGION.amazonaws.com/cfn-templates/ecr/ecr.yaml \
+          --parameters \
+            ParameterKey=Environment,ParameterValue=$ENVIRONMENT \
+            ParameterKey=ProjectName,ParameterValue=$PROJECT_NAME \
+            ParameterKey=AppName,ParameterValue=$APP_NAME \
+          --capabilities CAPABILITY_NAMED_IAM \
+          --change-set-type $ECR_CS_TYPE \
+          --region $AWS_DEFAULT_REGION
+        echo "âœ“ ECR change set created"
+
+      - echo "Creating change set for VPC stack ..."
+      - |
+        STATUS=$(aws cloudformation describe-stacks --stack-name $VPC_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo "DOES_NOT_EXIST")
+        case $STATUS in
+          ROLLBACK_COMPLETE|ROLLBACK_FAILED|CREATE_FAILED|REVIEW_IN_PROGRESS)
+            echo "Stack $VPC_STACK_NAME is in $STATUS - deleting before plan ..."
+            aws cloudformation delete-stack --stack-name $VPC_STACK_NAME --region $AWS_DEFAULT_REGION
+            aws cloudformation wait stack-delete-complete --stack-name $VPC_STACK_NAME --region $AWS_DEFAULT_REGION
+            STATUS="DOES_NOT_EXIST"
+            ;;
+        esac
+        if [ "$STATUS" = "DOES_NOT_EXIST" ]; then VPC_CS_TYPE="CREATE"; else VPC_CS_TYPE="UPDATE"; fi
+        echo "Change set type for VPC: $VPC_CS_TYPE"
+        aws cloudformation create-change-set \
+          --stack-name $VPC_STACK_NAME \
+          --change-set-name plan-vpc-$(date +%Y%m%d%H%M%S) \
+          --template-url https://$TEMPLATES_BUCKET.s3.$AWS_DEFAULT_REGION.amazonaws.com/cfn-templates/vpc/vpc.yaml \
+          --parameters \
+            ParameterKey=Environment,ParameterValue=$ENVIRONMENT \
+            ParameterKey=ProjectName,ParameterValue=$PROJECT_NAME \
+            ParameterKey=VpcCIDR,ParameterValue=10.0.0.0/16 \
+            ParameterKey=PublicSubnet1CIDR,ParameterValue=10.0.1.0/24 \
+            ParameterKey=PublicSubnet2CIDR,ParameterValue=10.0.2.0/24 \
+            ParameterKey=PrivateSubnet1CIDR,ParameterValue=10.0.10.0/24 \
+            ParameterKey=PrivateSubnet2CIDR,ParameterValue=10.0.11.0/24 \
+          --capabilities CAPABILITY_NAMED_IAM \
+          --change-set-type $VPC_CS_TYPE \
+          --region $AWS_DEFAULT_REGION
+        echo "âœ“ VPC change set created"
+
+      
+      - echo "Creating change set for ALB (Test) stack ..."
+      - |
+        STATUS=$(aws cloudformation describe-stacks --stack-name $ALB_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo "DOES_NOT_EXIST")
+        case $STATUS in
+          ROLLBACK_COMPLETE|ROLLBACK_FAILED|CREATE_FAILED|REVIEW_IN_PROGRESS)
+            echo "Stack $ALB_STACK_NAME is in $STATUS - deleting before plan ..."
+            aws cloudformation delete-stack --stack-name $ALB_STACK_NAME --region $AWS_DEFAULT_REGION
+            aws cloudformation wait stack-delete-complete --stack-name $ALB_STACK_NAME --region $AWS_DEFAULT_REGION
+            STATUS="DOES_NOT_EXIST"
+            ;;
+        esac
+        if [ "$STATUS" = "DOES_NOT_EXIST" ]; then ALB_CS_TYPE="CREATE"; else ALB_CS_TYPE="UPDATE"; fi
+        echo "Change set type for ALB: $ALB_CS_TYPE"
+        aws cloudformation create-change-set \
+          --stack-name $ALB_STACK_NAME \
+          --change-set-name plan-alb-$(date +%Y%m%d%H%M%S) \
+          --template-url https://$TEMPLATES_BUCKET.s3.$AWS_DEFAULT_REGION.amazonaws.com/cfn-templates/alb/alb.yaml \
+          --parameters \
+            ParameterKey=Environment,ParameterValue=$ENVIRONMENT \
+            ParameterKey=ProjectName,ParameterValue=$PROJECT_NAME \
+            ParameterKey=VPCStackName,ParameterValue=$VPC_STACK_NAME \
+          --capabilities CAPABILITY_NAMED_IAM \
+          --change-set-type $ALB_CS_TYPE \
+          --region $AWS_DEFAULT_REGION
+        echo "âœ“ ALB (Test) change set created"
+
+      
+      - echo "Creating change set for EC2 stack ..."
+      - |
+        STATUS=$(aws cloudformation describe-stacks --stack-name $EC2_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo "DOES_NOT_EXIST")
+        case $STATUS in
+          ROLLBACK_COMPLETE|ROLLBACK_FAILED|CREATE_FAILED|REVIEW_IN_PROGRESS)
+            echo "Stack $EC2_STACK_NAME is in $STATUS - deleting before plan ..."
+            aws cloudformation delete-stack --stack-name $EC2_STACK_NAME --region $AWS_DEFAULT_REGION
+            aws cloudformation wait stack-delete-complete --stack-name $EC2_STACK_NAME --region $AWS_DEFAULT_REGION
+            STATUS="DOES_NOT_EXIST"
+            ;;
+        esac
+        if [ "$STATUS" = "DOES_NOT_EXIST" ]; then EC2_CS_TYPE="CREATE"; else EC2_CS_TYPE="UPDATE"; fi
+        echo "Change set type for EC2: $EC2_CS_TYPE"
+        aws cloudformation create-change-set \
+          --stack-name $EC2_STACK_NAME \
+          --change-set-name plan-ec2-$(date +%Y%m%d%H%M%S) \
+          --template-url https://$TEMPLATES_BUCKET.s3.$AWS_DEFAULT_REGION.amazonaws.com/cfn-templates/ec2/ec2_simple.yaml \
+          --parameters \
+            ParameterKey=Environment,ParameterValue=$ENVIRONMENT \
+            ParameterKey=ProjectName,ParameterValue=$PROJECT_NAME \
+            ParameterKey=VPCStackName,ParameterValue=$VPC_STACK_NAME \
+            ParameterKey=InstanceType,ParameterValue=t3.medium \
+            ParameterKey=KeyName,ParameterValue=$EC2_KEY_PAIR \
+            ParameterKey=MinSize,ParameterValue=1 \
+            ParameterKey=MaxSize,ParameterValue=2 \
+            ParameterKey=DesiredCapacity,ParameterValue=1 \
+          --capabilities CAPABILITY_NAMED_IAM \
+          --change-set-type $EC2_CS_TYPE \
+          --region $AWS_DEFAULT_REGION
+        echo "âœ“ EC2 change set created"
+
+      
+      - echo "Creating change set for ECS stack ..."
+      - |
+        STATUS=$(aws cloudformation describe-stacks --stack-name $ECS_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo "DOES_NOT_EXIST")
+        case $STATUS in
+          ROLLBACK_COMPLETE|ROLLBACK_FAILED|CREATE_FAILED|REVIEW_IN_PROGRESS)
+            echo "Stack $ECS_STACK_NAME is in $STATUS - deleting before plan ..."
+            aws cloudformation delete-stack --stack-name $ECS_STACK_NAME --region $AWS_DEFAULT_REGION
+            aws cloudformation wait stack-delete-complete --stack-name $ECS_STACK_NAME --region $AWS_DEFAULT_REGION
+            STATUS="DOES_NOT_EXIST"
+            ;;
+        esac
+        if [ "$STATUS" = "DOES_NOT_EXIST" ]; then ECS_CS_TYPE="CREATE"; else ECS_CS_TYPE="UPDATE"; fi
+        echo "Change set type for ECS: $ECS_CS_TYPE"
+        aws cloudformation create-change-set \
+          --stack-name $ECS_STACK_NAME \
+          --change-set-name plan-ecs-$(date +%Y%m%d%H%M%S) \
+          --template-url https://$TEMPLATES_BUCKET.s3.$AWS_DEFAULT_REGION.amazonaws.com/cfn-templates/ecs/ecs.yaml \
+          --parameters \
+            ParameterKey=Environment,ParameterValue=$ENVIRONMENT \
+            ParameterKey=ProjectName,ParameterValue=$PROJECT_NAME \
+            ParameterKey=VPCStackName,ParameterValue=$VPC_STACK_NAME \
+            ParameterKey=ClusterName,ParameterValue=$PROJECT_NAME-ecs-cluster \
+            ParameterKey=ServiceName,ParameterValue=$PROJECT_NAME-service \
+            ParameterKey=ContainerImage,ParameterValue=nginx:latest \
+            ParameterKey=ContainerPort,ParameterValue=80 \
+            ParameterKey=TaskCPU,ParameterValue=256 \
+            ParameterKey=TaskMemory,ParameterValue=512 \
+            ParameterKey=DesiredCount,ParameterValue=1 \
+          --capabilities CAPABILITY_NAMED_IAM \
+          --change-set-type $ECS_CS_TYPE \
+          --region $AWS_DEFAULT_REGION
+        echo "âœ“ ECS change set created"
+
+      
+      - echo "Creating change set for CloudWatch stack ..."
+      - |
+        STATUS=$(aws cloudformation describe-stacks --stack-name $CW_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo "DOES_NOT_EXIST")
+        case $STATUS in
+          ROLLBACK_COMPLETE|ROLLBACK_FAILED|CREATE_FAILED|REVIEW_IN_PROGRESS)
+            echo "Stack $CW_STACK_NAME is in $STATUS - deleting before plan ..."
+            aws cloudformation delete-stack --stack-name $CW_STACK_NAME --region $AWS_DEFAULT_REGION
+            aws cloudformation wait stack-delete-complete --stack-name $CW_STACK_NAME --region $AWS_DEFAULT_REGION
+            STATUS="DOES_NOT_EXIST"
+            ;;
+        esac
+        if [ "$STATUS" = "DOES_NOT_EXIST" ]; then CW_CS_TYPE="CREATE"; else CW_CS_TYPE="UPDATE"; fi
+        echo "Change set type for CloudWatch: $CW_CS_TYPE"
+        aws cloudformation create-change-set \
+          --stack-name $CW_STACK_NAME \
+          --change-set-name plan-cw-$(date +%Y%m%d%H%M%S) \
+          --template-url https://$TEMPLATES_BUCKET.s3.$AWS_DEFAULT_REGION.amazonaws.com/cfn-templates/cloudwatch/cloudwatch.yaml \
+          --parameters \
+            ParameterKey=Environment,ParameterValue=$ENVIRONMENT \
+            ParameterKey=ProjectName,ParameterValue=$PROJECT_NAME \
+            ParameterKey=VpcStackName,ParameterValue=$VPC_STACK_NAME \
+            ParameterKey=Ec2StackName,ParameterValue=$EC2_STACK_NAME \
+            ParameterKey=EcsStackName,ParameterValue=$ECS_STACK_NAME \
+            ParameterKey=EksStackName,ParameterValue=$EKS_STACK_NAME \
+            ParameterKey=AlbStackName,ParameterValue=$ALB_STACK_NAME \
+          --capabilities CAPABILITY_NAMED_IAM \
+          --change-set-type $CW_CS_TYPE \
+          --region $AWS_DEFAULT_REGION
+        echo "âœ“ CloudWatch change set created"
+
+      
+      - echo "Creating change set for EKS stack ..."
+      - |
+        STATUS=$(aws cloudformation describe-stacks --stack-name $EKS_STACK_NAME \
+          --region $AWS_DEFAULT_REGION \
+          --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo "DOES_NOT_EXIST")
+        case $STATUS in
+          ROLLBACK_COMPLETE|ROLLBACK_FAILED|CREATE_FAILED|REVIEW_IN_PROGRESS)
+            echo "Stack $EKS_STACK_NAME is in $STATUS - deleting before plan ..."
+            aws cloudformation delete-stack --stack-name $EKS_STACK_NAME --region $AWS_DEFAULT_REGION
+            aws cloudformation wait stack-delete-complete --stack-name $EKS_STACK_NAME --region $AWS_DEFAULT_REGION
+            STATUS="DOES_NOT_EXIST"
+            ;;
+        esac
+        if [ "$STATUS" = "DOES_NOT_EXIST" ]; then EKS_CS_TYPE="CREATE"; else EKS_CS_TYPE="UPDATE"; fi
+        echo "Change set type for EKS: $EKS_CS_TYPE"
+        aws cloudformation create-change-set \
+          --stack-name $EKS_STACK_NAME \
+          --change-set-name plan-eks-$(date +%Y%m%d%H%M%S) \
+          --template-url https://$TEMPLATES_BUCKET.s3.$AWS_DEFAULT_REGION.amazonaws.com/cfn-templates/eks/eks.yaml \
+          --parameters \
+            ParameterKey=Environment,ParameterValue=production \
+            ParameterKey=ProjectName,ParameterValue=$PROJECT_NAME \
+            ParameterKey=VPCStackName,ParameterValue=$VPC_STACK_NAME \
+            ParameterKey=ClusterName,ParameterValue=$PROJECT_NAME-eks-cluster \
+          --capabilities CAPABILITY_NAMED_IAM \
+          --change-set-type $EKS_CS_TYPE \
+          --region $AWS_DEFAULT_REGION
+        echo "âœ“ EKS change set created"
+
+  post_build:
+    commands:
+      - echo "=== Change Set Summary ==="
+      - |
+        for stack in $ECR_STACK_NAME $VPC_STACK_NAME $ALB_STACK_NAME $EC2_STACK_NAME $ECS_STACK_NAME $CW_STACK_NAME $EKS_STACK_NAME; do
+          echo "--- $stack ---"
+          aws cloudformation list-change-sets \
+            --stack-name $stack \
+            --region $AWS_DEFAULT_REGION \
+            --query 'Summaries[0].{Name:ChangeSetName,Status:Status,Reason:StatusReason}' \
+            --output table 2>/dev/null || echo "  (no change sets found)"
+        done
+
+artifacts:
+  files:
+    - '**/*'
+  name: PlanArtifact

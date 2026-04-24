@@ -1,0 +1,262 @@
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'API Gateway REST API with authentication and throttling'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: production
+  ApiName:
+    Type: String
+    Default: MyAPI
+  ApiDescription:
+    Type: String
+    Default: Production API Gateway
+  StageName:
+    Type: String
+    Default: prod
+  ThrottleBurstLimit:
+    Type: Number
+    Default: 5000
+  ThrottleRateLimit:
+    Type: Number
+    Default: 10000
+  EnableAccessLogging:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+  EnableXRayTracing:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+  EnableCaching:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+  CacheTTL:
+    Type: Number
+    Default: 300
+  CacheSize:
+    Type: String
+    Default: '0.5'
+    AllowedValues: ['0.5', '1.6', '6.1', '13.5', '28.4', '58.2', '118', '237']
+  ProjectName:
+    Type: String
+    Default: MyProject
+  Owner:
+    Type: String
+    Default: DevOps
+
+Conditions:
+  EnableCachingCondition: !Equals [!Ref EnableCaching, 'true']
+  EnableAccessLoggingCondition: !Equals [!Ref EnableAccessLogging, 'true']
+
+Resources:
+  ApiGatewayCloudWatchRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: apigateway.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AmazonAPIGatewayPushToCloudWatchLogs
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-apigw-role'
+        - Key: Environment
+          Value: !Ref Environment
+
+  ApiGatewayAccount:
+    Type: AWS::ApiGateway::Account
+    Properties:
+      CloudWatchRoleArn: !GetAtt ApiGatewayCloudWatchRole.Arn
+
+  RestApi:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: !Sub '${ApiName}-${Environment}'
+      Description: !Ref ApiDescription
+      EndpointConfiguration:
+        Types:
+          - REGIONAL
+      Policy:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: '*'
+            Action: 'execute-api:Invoke'
+            Resource: '*'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-api'
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Owner
+          Value: !Ref Owner
+
+  ApiResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref RestApi
+      ParentId: !GetAtt RestApi.RootResourceId
+      PathPart: items
+
+  ApiMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestApi
+      ResourceId: !Ref ApiResource
+      HttpMethod: GET
+      AuthorizationType: AWS_IAM
+      Integration:
+        Type: MOCK
+        IntegrationResponses:
+          - StatusCode: 200
+            ResponseTemplates:
+              application/json: '{"message": "OK"}'
+        RequestTemplates:
+          application/json: '{"statusCode": 200}'
+      MethodResponses:
+        - StatusCode: 200
+          ResponseModels:
+            application/json: Empty
+
+  ApiDeployment:
+    Type: AWS::ApiGateway::Deployment
+    DependsOn: ApiMethod
+    Properties:
+      RestApiId: !Ref RestApi
+      Description: !Sub 'Deployment for ${Environment}'
+
+  ApiStage:
+    Type: AWS::ApiGateway::Stage
+    Properties:
+      RestApiId: !Ref RestApi
+      DeploymentId: !Ref ApiDeployment
+      StageName: !Ref StageName
+      Description: !Sub '${Environment} stage'
+      CacheClusterEnabled: !If [EnableCachingCondition, true, false]
+      CacheClusterSize: !If
+        - EnableCachingCondition
+        - !Ref CacheSize
+        - !Ref AWS::NoValue
+      TracingEnabled: !Ref EnableXRayTracing
+      MethodSettings:
+        - ResourcePath: /*
+          HttpMethod: '*'
+          LoggingLevel: !If [EnableAccessLoggingCondition, "INFO", "OFF"]
+          DataTraceEnabled: !If
+            - EnableAccessLoggingCondition
+            - true  # yamllint disable-line rule:truthy
+            - false
+          MetricsEnabled: true  # yamllint disable-line rule:truthy
+          ThrottlingBurstLimit: !Ref ThrottleBurstLimit
+          ThrottlingRateLimit: !Ref ThrottleRateLimit
+          CachingEnabled: !If [EnableCachingCondition, true, false]
+          CacheTtlInSeconds: !If
+            - EnableCachingCondition
+            - !Ref CacheTTL
+            - !Ref AWS::NoValue
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-stage'
+        - Key: Environment
+          Value: !Ref Environment
+
+  ApiKey:
+    Type: AWS::ApiGateway::ApiKey
+    Properties:
+      Name: !Sub '${ProjectName}-${Environment}-api-key'
+      Description: API Key for production
+      Enabled: true
+      StageKeys:
+        - RestApiId: !Ref RestApi
+          StageName: !Ref ApiStage
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-api-key'
+        - Key: Environment
+          Value: !Ref Environment
+
+  UsagePlan:
+    Type: AWS::ApiGateway::UsagePlan
+    Properties:
+      UsagePlanName: !Sub '${ProjectName}-${Environment}-usage-plan'
+      Description: Usage plan for production
+      ApiStages:
+        - ApiId: !Ref RestApi
+          Stage: !Ref ApiStage
+      Throttle:
+        BurstLimit: !Ref ThrottleBurstLimit
+        RateLimit: !Ref ThrottleRateLimit
+      Quota:
+        Limit: 1000000
+        Period: MONTH
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-usage-plan'
+        - Key: Environment
+          Value: !Ref Environment
+
+  UsagePlanKey:
+    Type: AWS::ApiGateway::UsagePlanKey
+    Properties:
+      KeyId: !Ref ApiKey
+      KeyType: API_KEY
+      UsagePlanId: !Ref UsagePlan
+
+  Api4xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: API 4xx error rate is too high
+      MetricName: 4XXError
+      Namespace: AWS/ApiGateway
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 10
+      Dimensions:
+        - Name: ApiName
+          Value: !Sub '${ApiName}-${Environment}'
+        - Name: Stage
+          Value: !Ref StageName
+      ComparisonOperator: GreaterThanThreshold
+
+  Api5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: API 5xx error rate is too high
+      MetricName: 5XXError
+      Namespace: AWS/ApiGateway
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 5
+      Dimensions:
+        - Name: ApiName
+          Value: !Sub '${ApiName}-${Environment}'
+        - Name: Stage
+          Value: !Ref StageName
+      ComparisonOperator: GreaterThanThreshold
+
+Outputs:
+  ApiId:
+    Description: API Gateway ID
+    Value: !Ref RestApi
+    Export:
+      Name: !Sub '${AWS::StackName}-ApiId'
+  ApiEndpoint:
+    Description: API Gateway endpoint URL
+    Value: !Sub >-
+      https://${RestApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}
+    Export:
+      Name: !Sub '${AWS::StackName}-Endpoint'
+  ApiKeyId:
+    Description: API Key ID
+    Value: !Ref ApiKey
+    Export:
+      Name: !Sub '${AWS::StackName}-ApiKey'

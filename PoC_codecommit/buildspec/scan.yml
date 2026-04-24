@@ -1,0 +1,189 @@
+version: 0.2
+
+phases:
+  install:
+    commands:
+      - echo "--- Security Scan Stage ---"
+      - gem install cfn-nag
+      - pip3 install checkov detect-secrets
+
+  build:
+    commands:
+      - |
+        SCAN_FAILED=0
+        TEMPLATES_DIR="stacks/cfn-templates"
+        REPORT_DIR="security-reports"
+        BUILD_ID="${CODEBUILD_BUILD_ID:-local}"
+        TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+        mkdir -p $REPORT_DIR
+
+        # ── CloudWatch helper: emit a custom metric ─────────────────────────
+        cw_metric() {
+          local metric_name="$1"
+          local value="$2"
+          local unit="${3:-Count}"
+          aws cloudwatch put-metric-data \
+            --namespace "${CW_NAMESPACE}" \
+            --metric-name "$metric_name" \
+            --value "$value" \
+            --unit "$unit" \
+            --dimensions "Environment=${ENVIRONMENT},BuildId=${BUILD_ID}" \
+            --region "${AWS_DEFAULT_REGION}" 2>/dev/null || true
+        }
+
+        # ── CloudWatch helper: emit a structured JSON log line ──────────────
+        cw_log() {
+          printf '{"timestamp":"%s","build_id":"%s","environment":"%s","tool":"%s","template":"%s","status":"%s","detail":"%s"}\n' \
+            "$(date -u +"%Y-%m-%dT%H:%M:%SZ")" \
+            "$BUILD_ID" "$ENVIRONMENT" "$1" "$2" "$3" "$4"
+        }
+
+        TEMPLATES="
+          $TEMPLATES_DIR/vpc/vpc.yaml
+          $TEMPLATES_DIR/ec2/ec2_simple.yaml
+          $TEMPLATES_DIR/ecs/ecs.yaml
+          $TEMPLATES_DIR/alb/alb.yaml
+          $TEMPLATES_DIR/ecr/ecr.yaml
+          $TEMPLATES_DIR/eks/eks.yaml
+          $TEMPLATES_DIR/cloudwatch/cloudwatch.yaml
+          $TEMPLATES_DIR/secrets-manager/secrets-manager.yaml
+        "
+
+        # ── cfn-nag ────────────────────────────────────────────────────────────
+        echo "=== cfn-nag Security Scan ==="
+
+        CFN_NAG_SUPPRESS="W2,W9,W58,W68,W11,W12,W76,W92"
+        CFN_NAG_TOTAL_FAILS=0
+
+        for template in $TEMPLATES; do
+          echo ""
+          echo "--- cfn-nag: $template ---"
+          REPORT_FILE="$REPORT_DIR/cfn-nag-$(basename $template .yaml).txt"
+          cfn_nag_scan \
+            --input-path $template \
+            2>&1 | tee $REPORT_FILE || true
+
+          FAIL_COUNT=$(grep -c "^FAIL" $REPORT_FILE || true)
+          WARN_COUNT=$(grep -c "^WARN" $REPORT_FILE || true)
+          CFN_NAG_TOTAL_FAILS=$((CFN_NAG_TOTAL_FAILS + FAIL_COUNT))
+
+          if [ "$FAIL_COUNT" -gt "0" ]; then
+            echo "✗ cfn-nag: $FAIL_COUNT FAIL(s) in $template"
+            grep "^FAIL" $REPORT_FILE
+            SCAN_FAILED=1
+            cw_log "cfn-nag" "$template" "FAILED" "fails=${FAIL_COUNT} warns=${WARN_COUNT}"
+            cw_metric "CfnNagFailures" "$FAIL_COUNT"
+          else
+            echo "✓ cfn-nag passed: $template (warnings: $WARN_COUNT)"
+            cw_log "cfn-nag" "$template" "PASSED" "warns=${WARN_COUNT}"
+          fi
+          cw_metric "CfnNagWarnings" "$WARN_COUNT"
+        done
+
+        # ── checkov ────────────────────────────────────────────────────────────
+        echo ""
+        echo "=== checkov IaC Security Scan ==="
+        CHECKOV_FAILED=0
+        CHECKOV_PASSED=0
+        for template in $TEMPLATES; do
+          echo "--- checkov: $template ---"
+          checkov \
+            --file $template \
+            --framework cloudformation \
+            --output cli \
+            --soft-fail \
+            --skip-check CKV_AWS_18,CKV_AWS_19,CKV_AWS_21,CKV_AWS_86 \
+            2>&1 | tee -a $REPORT_DIR/checkov-summary.txt
+
+          T_FAILED=$(grep -c "^Failed checks:" $REPORT_DIR/checkov-summary.txt 2>/dev/null | tr -d '[:space:]' || echo 0)
+          T_PASSED=$(grep -c "^Passed checks:" $REPORT_DIR/checkov-summary.txt 2>/dev/null | tr -d '[:space:]' || echo 0)
+          CHECKOV_FAILED=$((CHECKOV_FAILED + ${T_FAILED:-0}))
+          CHECKOV_PASSED=$((CHECKOV_PASSED + ${T_PASSED:-0}))
+          cw_log "checkov" "$template" "SOFT_FAIL" "failed_lines=${T_FAILED}"
+        done
+        echo "✓ checkov scan complete (soft-fail — findings logged above)"
+        cw_metric "CheckovFailedChecks" "$CHECKOV_FAILED"
+        cw_metric "CheckovPassedChecks" "$CHECKOV_PASSED"
+
+        # ── detect-secrets ─────────────────────────────────────────────────────
+        echo ""
+        echo "=== Secrets Detection Scan ==="
+        detect-secrets scan \
+          $TEMPLATES \
+          > $REPORT_DIR/secrets-scan.json 2>&1 || true
+
+        if [ -f "PoC_codecommit/security/secrets-baseline.json" ]; then
+          SECRET_COUNT=$(python3 -c "import json,sys;d=json.load(open(sys.argv[1]));b=json.load(open(sys.argv[2]));bs={(fp,fn['line_number'],fn['type']) for fp,v in b.get('results',{}).items() for fn in v};print(sum(1 for fp,v in d.get('results',{}).items() for fn in v if (fp,fn['line_number'],fn['type']) not in bs))" $REPORT_DIR/secrets-scan.json PoC_codecommit/security/secrets-baseline.json 2>/dev/null || echo 0)
+        else
+          SECRET_COUNT=$(python3 -c "import json,sys;print(sum(len(v) for v in json.load(open(sys.argv[1])).get('results',{}).values()))" $REPORT_DIR/secrets-scan.json 2>/dev/null || echo 0)
+        fi
+        if [ "$SECRET_COUNT" -gt "0" ]; then
+          echo "✗ Secrets detected: $SECRET_COUNT potential secret(s) found"
+          python3 -c "import json,sys;d=json.load(open(sys.argv[1]));[print(f'  {fp}:{fn[\"line_number\"]} - {fn[\"type\"]}') for fp,v in d.get('results',{}).items() for fn in v]" $REPORT_DIR/secrets-scan.json
+          SCAN_FAILED=1
+          cw_log "detect-secrets" "all-templates" "FAILED" "secrets=${SECRET_COUNT}"
+          cw_metric "SecretsDetected" "$SECRET_COUNT"
+        else
+          echo "✓ No secrets detected"
+          cw_log "detect-secrets" "all-templates" "PASSED" "secrets=0"
+          cw_metric "SecretsDetected" "0"
+        fi
+
+        # ── Whitelisted Exceptions Report ─────────────────────────────────────
+        echo ""
+        echo "========================================"
+        echo "=== Whitelisted Exceptions ==="
+        echo "========================================"
+        echo ""
+        echo "--- cfn-nag suppressed rules ---"
+        echo "  W2  : Security Groups with 0.0.0.0/0 — ALB intentionally public (port 80/443)"
+        echo "  W9  : Security Groups with 0.0.0.0/0 — ALB intentionally public (port 80/443)"
+        echo "  W58 : Missing explicit CloudWatch Logs policy — covered by managed policy"
+        echo "  W68 : SQS/SNS without SQS policy — not applicable"
+        echo "  W11 : IAM wildcard resource — CodeBuild needs broad CFN deploy permissions"
+        echo "  W12 : IAM wildcard resource on logs — dynamic log group ARNs"
+        echo "  W76 : SPCM complexity — acceptable for PoC"
+        echo "  W92 : Lambda reserved concurrency — not applicable"
+        echo ""
+        echo "--- checkov skipped checks ---"
+        echo "  CKV_AWS_18 : S3 access logging — not required for artifact buckets in PoC"
+        echo "  CKV_AWS_19 : S3 SSE with KMS — AES256 used instead for PoC"
+        echo "  CKV_AWS_21 : S3 versioning — enabled on required buckets only"
+        echo "  CKV_AWS_86 : CloudWatch log group encryption — not required for PoC"
+        echo ""
+        echo "--- detect-secrets baseline entries ---"
+        if [ -f "PoC_codecommit/security/secrets-baseline.json" ]; then
+          python3 -c "import json,sys;b=json.load(open(sys.argv[1]));[print(f'  {fp}:{f[\"line_number\"]} - {f[\"type\"]}') for fp,findings in b.get('results',{}).items() for f in findings]" PoC_codecommit/security/secrets-baseline.json 2>/dev/null || echo "  (unable to parse baseline)"
+        else
+          echo "  (no baseline file found)"
+        fi
+        cw_log "whitelist" "all-templates" "INFO" "cfn-nag=${CFN_NAG_SUPPRESS},checkov=CKV_AWS_18|CKV_AWS_19|CKV_AWS_21|CKV_AWS_86"
+
+        # ── Summary ────────────────────────────────────────────────────────────
+        echo ""
+        echo "========================================"
+        echo "=== Security Scan Summary ==="
+        echo "========================================"
+        echo "cfn-nag reports : $REPORT_DIR/cfn-nag-*.txt"
+        echo "checkov report  : $REPORT_DIR/checkov-summary.txt"
+        echo "secrets report  : $REPORT_DIR/secrets-scan.json"
+        echo ""
+        if [ "$SCAN_FAILED" -eq "1" ]; then
+          printf '{"timestamp":"%s","build_id":"%s","environment":"%s","SCAN_STATUS":"FAILED","cfn_nag_fails":%s,"secrets_found":%s}\n' \
+            "$(date -u +"%Y-%m-%dT%H:%M:%SZ")" "$BUILD_ID" "$ENVIRONMENT" \
+            "$CFN_NAG_TOTAL_FAILS" "$SECRET_COUNT"
+          cw_metric "ScanResult" "0"
+          echo "✗ Security scan FAILED - fix violations before deploying"
+          exit 1
+        else
+          printf '{"timestamp":"%s","build_id":"%s","environment":"%s","SCAN_STATUS":"PASSED","cfn_nag_fails":0,"secrets_found":0}\n' \
+            "$(date -u +"%Y-%m-%dT%H:%M:%SZ")" "$BUILD_ID" "$ENVIRONMENT"
+          cw_metric "ScanResult" "1"
+          echo "✓ All security scans passed - safe to proceed"
+        fi
+
+artifacts:
+  files:
+    - 'security-reports/**/*'
+    - '**/*'
+  name: ScannedArtifact

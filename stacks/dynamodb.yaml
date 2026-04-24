@@ -1,0 +1,61 @@
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Description: CloudFormation template to create an AWS DynamoDB table with best practices
+
+Parameters:
+  TableName:
+    Type: String
+    Description: Name of the DynamoDB table
+    Default: SampleDynamoDBTable
+
+  Environment:
+    Type: String
+    Default: Dev
+    AllowedValues:
+      - Dev
+      - QA
+      - Prod
+    Description: Environment name for tagging
+
+Resources:
+  DynamoDBTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Ref TableName
+
+      BillingMode: PAY_PER_REQUEST
+
+      AttributeDefinitions:
+        - AttributeName: UserId
+          AttributeType: S
+        - AttributeName: OrderId
+          AttributeType: S
+
+      KeySchema:
+        - AttributeName: UserId
+          KeyType: HASH
+        - AttributeName: OrderId
+          KeyType: RANGE
+
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+
+      SSESpecification:
+        SSEEnabled: true
+
+      Tags:
+        - Key: Name
+          Value: !Ref TableName
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Service
+          Value: DynamoDB
+
+Outputs:
+  DynamoDBTableName:
+    Description: DynamoDB Table Name
+    Value: !Ref DynamoDBTable
+
+  DynamoDBTableArn:
+    Description: DynamoDB Table ARN
+    Value: !GetAtt DynamoDBTable.Arn

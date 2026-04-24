@@ -1,0 +1,582 @@
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'App deployment pipeline - builds Docker image, pushes to ECR, deploys to ECS'
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: bsp-poc
+  Environment:
+    Type: String
+    Default: development
+    AllowedValues: [development, test, staging, production]
+  AppName:
+    Type: String
+    Default: my-app
+    Description: Application name
+  RepositoryName:
+    Type: String
+    Default: aws-cloudformation-templates
+    Description: CodeCommit repository name
+  BranchName:
+    Type: String
+    Default: master
+  EcsStackName:
+    Type: String
+    Default: poc-ecs-stack
+    Description: Existing ECS stack name (cluster and service must already exist)
+  AlbStackName:
+    Type: String
+    Default: poc-alb-stack
+  EcrStackName:
+    Type: String
+    Default: poc-ecr-stack
+  EksStackName:
+    Type: String
+    Default: poc-eks-stack
+    Description: Existing EKS stack name for production deployment
+  AppDockerfilePath:
+    Type: String
+    Default: app
+    Description: Path in repo where Dockerfile lives (relative to repo root)
+  ContainerName:
+    Type: String
+    Default: ''
+    Description: >
+      ECS container name to update (must match the container name in the task definition).
+      Defaults to ${ProjectName}-service if left empty.
+  ApprovalEmail:
+    Type: String
+    Default: devops@example.com
+
+Conditions:
+  UseDefaultContainerName: !Equals [!Ref ContainerName, '']
+
+# ── S3 Artifact Bucket ────────────────────────────────────────────────────────
+Resources:
+  AppArtifactBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub '${ProjectName}-app-artifacts-${AWS::AccountId}-${AWS::Region}'
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireOldArtifacts
+            Status: Enabled
+            ExpirationInDays: 30
+
+# ── SNS Approval Topic ────────────────────────────────────────────────────────
+  AppApprovalTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub '${ProjectName}-${AppName}-approvals-${AWS::Region}'
+      Subscription:
+        - Protocol: email
+          Endpoint: !Ref ApprovalEmail
+
+# ── IAM Role: CodePipeline ────────────────────────────────────────────────────
+  AppPipelineRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-${AppName}-pipeline-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: codepipeline.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: AppPipelinePolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - codecommit:GetBranch
+                  - codecommit:GetCommit
+                  - codecommit:UploadArchive
+                  - codecommit:GetUploadArchiveStatus
+                  - codecommit:CancelUploadArchive
+                Resource: !Sub 'arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${RepositoryName}'
+              - Effect: Allow
+                Action:
+                  - codebuild:BatchGetBuilds
+                  - codebuild:StartBuild
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:GetBucketVersioning
+                  - s3:ListBucket
+                Resource:
+                  - !GetAtt AppArtifactBucket.Arn
+                  - !Sub '${AppArtifactBucket.Arn}/*'
+              - Effect: Allow
+                Action:
+                  - sns:Publish
+                Resource: !Ref AppApprovalTopic
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource: !GetAtt AppCodeBuildRole.Arn
+
+# ── IAM Role: CodeBuild ───────────────────────────────────────────────────────
+  AppCodeBuildRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-${AppName}-codebuild-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: codebuild.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: AppCodeBuildPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:GetBucketVersioning
+                  - s3:ListBucket
+                Resource:
+                  - !GetAtt AppArtifactBucket.Arn
+                  - !Sub '${AppArtifactBucket.Arn}/*'
+              - Effect: Allow
+                Action:
+                  - ecr:GetAuthorizationToken
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:GetDownloadUrlForLayer
+                  - ecr:BatchGetImage
+                  - ecr:PutImage
+                  - ecr:InitiateLayerUpload
+                  - ecr:UploadLayerPart
+                  - ecr:CompleteLayerUpload
+                  - ecr:DescribeImageScanFindings
+                  - ecr:StartImageScan
+                Resource: !Sub 'arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/${ProjectName}-${AppName}-${Environment}'
+              - Effect: Allow
+                Action:
+                  - cloudformation:DescribeStacks
+                Resource:
+                  - !Sub 'arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${EcsStackName}/*'
+                  - !Sub 'arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${EksStackName}/*'
+                  - !Sub 'arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${AlbStackName}/*'
+              - Effect: Allow
+                Action:
+                  - ecs:DescribeServices
+                  - ecs:DescribeTaskDefinition
+                  - ecs:RegisterTaskDefinition
+                  - ecs:UpdateService
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - iam:PassRole
+                Resource: '*'
+                Condition:
+                  StringLike:
+                    iam:PassedToService: ecs-tasks.amazonaws.com
+              - Effect: Allow
+                Action:
+                  - eks:DescribeCluster
+                  - eks:ListClusters
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - sts:GetCallerIdentity
+                Resource: '*'
+
+# ── CloudWatch Log Groups ─────────────────────────────────────────────────────
+  AppBuildLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/codebuild/${ProjectName}-${AppName}-build'
+      RetentionInDays: 90
+
+  AppScanLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/codebuild/${ProjectName}-${AppName}-security-scan'
+      RetentionInDays: 90
+
+  AppDeployLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/codebuild/${ProjectName}-${AppName}-deploy'
+      RetentionInDays: 90
+
+  AppDeployProdLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/codebuild/${ProjectName}-${AppName}-deploy-prod'
+      RetentionInDays: 90
+
+# ── CodeBuild: Build & Push Docker image ──────────────────────────────────────
+  AppBuildProject:
+    Type: AWS::CodeBuild::Project
+    DependsOn: AppBuildLogGroup
+    Properties:
+      Name: !Sub '${ProjectName}-${AppName}-build'
+      ServiceRole: !GetAtt AppCodeBuildRole.Arn
+      Artifacts:
+        Type: CODEPIPELINE
+      Environment:
+        Type: LINUX_CONTAINER
+        ComputeType: BUILD_GENERAL1_SMALL
+        Image: aws/codebuild/standard:7.0
+        PrivilegedMode: true
+        EnvironmentVariables:
+          - Name: AWS_DEFAULT_REGION
+            Value: !Ref AWS::Region
+          - Name: AWS_ACCOUNT_ID
+            Value: !Ref AWS::AccountId
+          - Name: ECR_REPO_URI
+            Value: !Sub '${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${ProjectName}-${AppName}-${Environment}'
+          - Name: APP_NAME
+            Value: !Ref AppName
+          - Name: ENVIRONMENT
+            Value: !Ref Environment
+          - Name: DOCKERFILE_PATH
+            Value: !Ref AppDockerfilePath
+          - Name: ECS_STACK_NAME
+            Value: !Ref EcsStackName
+          - Name: CONTAINER_NAME
+            Value: !If
+              - UseDefaultContainerName
+              - !Sub '${ProjectName}-service'
+              - !Ref ContainerName
+      Source:
+        Type: CODEPIPELINE
+        BuildSpec: PoC_codecommit/app-pipeline/buildspec/build.yml
+      LogsConfig:
+        CloudWatchLogs:
+          Status: ENABLED
+          GroupName: !Ref AppBuildLogGroup
+          StreamName: !Sub '${ProjectName}-${AppName}-build'
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+
+# ── CodeBuild: App Security Scan ─────────────────────────────────────────────
+  AppScanProject:
+    Type: AWS::CodeBuild::Project
+    DependsOn: AppScanLogGroup
+    Properties:
+      Name: !Sub '${ProjectName}-${AppName}-security-scan'
+      ServiceRole: !GetAtt AppCodeBuildRole.Arn
+      Artifacts:
+        Type: CODEPIPELINE
+      Environment:
+        Type: LINUX_CONTAINER
+        ComputeType: BUILD_GENERAL1_SMALL
+        Image: aws/codebuild/standard:7.0
+        PrivilegedMode: true
+        EnvironmentVariables:
+          - Name: AWS_DEFAULT_REGION
+            Value: !Ref AWS::Region
+          - Name: ECR_REPO_URI
+            Value: !Sub '${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${ProjectName}-${AppName}-${Environment}'
+          - Name: APP_NAME
+            Value: !Ref AppName
+          - Name: ENVIRONMENT
+            Value: !Ref Environment
+          - Name: DOCKERFILE_PATH
+            Value: !Ref AppDockerfilePath
+      Source:
+        Type: CODEPIPELINE
+        BuildSpec: PoC_codecommit/app-pipeline/buildspec/scan.yml
+      LogsConfig:
+        CloudWatchLogs:
+          Status: ENABLED
+          GroupName: !Ref AppScanLogGroup
+          StreamName: !Sub '${ProjectName}-${AppName}-security-scan'
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+
+# ── CodeBuild: Deploy to ECS ──────────────────────────────────────────────────
+  AppDeployProject:
+    Type: AWS::CodeBuild::Project
+    DependsOn: AppDeployLogGroup
+    Properties:
+      Name: !Sub '${ProjectName}-${AppName}-deploy'
+      ServiceRole: !GetAtt AppCodeBuildRole.Arn
+      Artifacts:
+        Type: CODEPIPELINE
+      Environment:
+        Type: LINUX_CONTAINER
+        ComputeType: BUILD_GENERAL1_SMALL
+        Image: aws/codebuild/standard:7.0
+        EnvironmentVariables:
+          - Name: AWS_DEFAULT_REGION
+            Value: !Ref AWS::Region
+          - Name: ECR_REPO_URI
+            Value: !Sub '${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${ProjectName}-${AppName}-${Environment}'
+          - Name: APP_NAME
+            Value: !Ref AppName
+          - Name: ENVIRONMENT
+            Value: !Ref Environment
+          - Name: ECS_STACK_NAME
+            Value: !Ref EcsStackName
+          - Name: CONTAINER_NAME
+            Value: !If
+              - UseDefaultContainerName
+              - !Sub '${ProjectName}-service'
+              - !Ref ContainerName
+      Source:
+        Type: CODEPIPELINE
+        BuildSpec: PoC_codecommit/app-pipeline/buildspec/deploy.yml
+      LogsConfig:
+        CloudWatchLogs:
+          Status: ENABLED
+          GroupName: !Ref AppDeployLogGroup
+          StreamName: !Sub '${ProjectName}-${AppName}-deploy'
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+
+# ── CodeBuild: Deploy to EKS (Production) ────────────────────────────────────
+  AppDeployProdProject:
+    Type: AWS::CodeBuild::Project
+    DependsOn: AppDeployProdLogGroup
+    Properties:
+      Name: !Sub '${ProjectName}-${AppName}-deploy-prod'
+      ServiceRole: !GetAtt AppCodeBuildRole.Arn
+      Artifacts:
+        Type: CODEPIPELINE
+      Environment:
+        Type: LINUX_CONTAINER
+        ComputeType: BUILD_GENERAL1_SMALL
+        Image: aws/codebuild/standard:7.0
+        EnvironmentVariables:
+          - Name: AWS_DEFAULT_REGION
+            Value: !Ref AWS::Region
+          - Name: APP_NAME
+            Value: !Ref AppName
+          - Name: ENVIRONMENT
+            Value: production
+          - Name: EKS_STACK_NAME
+            Value: !Ref EksStackName
+      Source:
+        Type: CODEPIPELINE
+        BuildSpec: PoC_codecommit/app-pipeline/buildspec/deploy-prod.yml
+      LogsConfig:
+        CloudWatchLogs:
+          Status: ENABLED
+          GroupName: !Ref AppDeployProdLogGroup
+          StreamName: !Sub '${ProjectName}-${AppName}-deploy-prod'
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+
+# ── EventBridge: trigger on CodeCommit push ───────────────────────────────────
+  AppPipelineTriggerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-${AppName}-trigger-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: StartPipeline
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: codepipeline:StartPipelineExecution
+                Resource: !Sub 'arn:aws:codepipeline:${AWS::Region}:${AWS::AccountId}:${AppPipeline}'
+
+  AppPipelineTriggerRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Sub '${ProjectName}-${AppName}-codecommit-trigger'
+      EventPattern:
+        source:
+          - aws.codecommit
+        detail-type:
+          - CodeCommit Repository State Change
+        resources:
+          - !Sub 'arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${RepositoryName}'
+        detail:
+          event:
+            - referenceCreated
+            - referenceUpdated
+          referenceType:
+            - branch
+          referenceName:
+            - !Ref BranchName
+      Targets:
+        - Arn: !Sub 'arn:aws:codepipeline:${AWS::Region}:${AWS::AccountId}:${AppPipeline}'
+          Id: AppPipelineTarget
+          RoleArn: !GetAtt AppPipelineTriggerRole.Arn
+
+# ── CodePipeline ──────────────────────────────────────────────────────────────
+  AppPipeline:
+    Type: AWS::CodePipeline::Pipeline
+    Properties:
+      Name: !Sub '${ProjectName}-${AppName}-pipeline'
+      RoleArn: !GetAtt AppPipelineRole.Arn
+      ArtifactStore:
+        Type: S3
+        Location: !Ref AppArtifactBucket
+      Stages:
+
+        # Stage 1 — Source
+        - Name: Source
+          Actions:
+            - Name: CodeCommitSource
+              ActionTypeId:
+                Category: Source
+                Owner: AWS
+                Provider: CodeCommit
+                Version: '1'
+              Configuration:
+                RepositoryName: !Ref RepositoryName
+                BranchName: !Ref BranchName
+                PollForSourceChanges: false
+              OutputArtifacts:
+                - Name: SourceArtifact
+              RunOrder: 1
+
+        # Stage 2 — Build Docker image and push to ECR
+        - Name: Build
+          Actions:
+            - Name: BuildAndPush
+              ActionTypeId:
+                Category: Build
+                Owner: AWS
+                Provider: CodeBuild
+                Version: '1'
+              Configuration:
+                ProjectName: !Ref AppBuildProject
+              InputArtifacts:
+                - Name: SourceArtifact
+              OutputArtifacts:
+                - Name: BuildArtifact
+              RunOrder: 1
+
+        # Stage 3 — Security Scan (Dockerfile + ECR image + secrets)
+        - Name: SecurityScan
+          Actions:
+            - Name: AppSecurityScan
+              ActionTypeId:
+                Category: Build
+                Owner: AWS
+                Provider: CodeBuild
+                Version: '1'
+              Configuration:
+                ProjectName: !Ref AppScanProject
+              InputArtifacts:
+                - Name: BuildArtifact
+              OutputArtifacts:
+                - Name: ScannedAppArtifact
+              RunOrder: 1
+
+        # Stage 4 — Approval before deploy
+        - Name: ApprovalToDeploy
+          Actions:
+            - Name: ApproveDeploy
+              ActionTypeId:
+                Category: Approval
+                Owner: AWS
+                Provider: Manual
+                Version: '1'
+              Configuration:
+                NotificationArn: !Ref AppApprovalTopic
+                CustomData: !Sub 'Approve to deploy ${AppName} to ECS cluster in ${Environment}.'
+              RunOrder: 1
+
+        # Stage 5 — Deploy to Test (ECS)
+        - Name: DeployToTest
+          Actions:
+            - Name: DeployToECS
+              ActionTypeId:
+                Category: Build
+                Owner: AWS
+                Provider: CodeBuild
+                Version: '1'
+              Configuration:
+                ProjectName: !Ref AppDeployProject
+              InputArtifacts:
+                - Name: ScannedAppArtifact
+              OutputArtifacts:
+                - Name: TestDeployArtifact
+              RunOrder: 1
+
+        # Stage 6 — Approval before Production
+        - Name: ApprovalToProd
+          Actions:
+            - Name: ApproveProductionDeploy
+              ActionTypeId:
+                Category: Approval
+                Owner: AWS
+                Provider: Manual
+                Version: '1'
+              Configuration:
+                NotificationArn: !Ref AppApprovalTopic
+                CustomData: !Sub 'Test deployment succeeded. Approve to deploy ${AppName} to PRODUCTION (EKS).'
+              RunOrder: 1
+
+        # Stage 7 — Deploy to Production (EKS)
+        - Name: DeployToProd
+          Actions:
+            - Name: DeployToEKS
+              ActionTypeId:
+                Category: Build
+                Owner: AWS
+                Provider: CodeBuild
+                Version: '1'
+              Configuration:
+                ProjectName: !Ref AppDeployProdProject
+              InputArtifacts:
+                - Name: ScannedAppArtifact
+              RunOrder: 1
+
+Outputs:
+  AppPipelineUrl:
+    Description: App pipeline console URL
+    Value: !Sub 'https://${AWS::Region}.console.aws.amazon.com/codesuite/codepipeline/pipelines/${AppPipeline}/view'
+  AppArtifactBucketName:
+    Description: S3 bucket for app pipeline artifacts
+    Value: !Ref AppArtifactBucket
+  AppBuildLogGroupName:
+    Description: CloudWatch Log Group for app build stage
+    Value: !Ref AppBuildLogGroup
+  AppScanLogGroupName:
+    Description: CloudWatch Log Group for app security scan stage
+    Value: !Ref AppScanLogGroup
+  AppDeployLogGroupName:
+    Description: CloudWatch Log Group for app deploy stage
+    Value: !Ref AppDeployLogGroup
+  AppDeployProdLogGroupName:
+    Description: CloudWatch Log Group for production deploy stage
+    Value: !Ref AppDeployProdLogGroup
+  AppURLCommand:
+    Description: Run this command to get the ALB application URL
+    Value: !Sub 'aws cloudformation describe-stacks --stack-name ${AlbStackName} --region ${AWS::Region} --query "Stacks[0].Outputs[?OutputKey==''AppURL''].OutputValue" --output text'
+  ECRRepositoryURI:
+    Description: ECR repository URI where images are pushed
+    Value: !Sub '${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${ProjectName}-${AppName}-${Environment}'

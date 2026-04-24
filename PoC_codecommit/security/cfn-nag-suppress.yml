@@ -1,0 +1,30 @@
+# cfn-nag suppress rules for PoC environment
+# Each suppression must document the reason it is accepted
+#
+# Rule IDs reference: https://github.com/stelligent/cfn_nag/blob/master/docs/rules.md
+
+RulesToSuppress:
+
+  # ── ALB Security Group ────────────────────────────────────────────────────
+  # ALBSecurityGroup allows 0.0.0.0/0 on port 80/443 — intentional, ALB is public-facing
+  - id: W2
+    reason: "ALB security group intentionally allows inbound from 0.0.0.0/0 for public HTTP/HTTPS access"
+  - id: W9
+    reason: "ALB security group intentionally allows inbound from 0.0.0.0/0 for public HTTP/HTTPS access"
+
+  # ── IAM Wildcard Resources ────────────────────────────────────────────────
+  # CodeBuild role needs broad permissions to deploy CloudFormation stacks
+  - id: W11
+    reason: "CodeBuild role requires wildcard resource for CloudFormation stack deployments across multiple services"
+  - id: W12
+    reason: "CloudWatch Logs actions require wildcard resource as log group ARNs are dynamic"
+  - id: W76
+    reason: "IAM policy complexity acceptable for PoC pipeline role covering multiple AWS services"
+
+  # ── ECS / Fargate ─────────────────────────────────────────────────────────
+  - id: W58
+    reason: "ECS task execution role uses AmazonECSTaskExecutionRolePolicy managed policy which includes CloudWatch Logs permissions"
+
+  # ── CloudWatch / SNS ──────────────────────────────────────────────────────
+  - id: W28
+    reason: "Explicit role names used intentionally for easy identification in PoC environment"

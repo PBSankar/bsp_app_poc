@@ -1,0 +1,181 @@
+
+---AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Best-practice S3 bucket with security, logging, lifecycle, encryption,
+  and environment-based controls.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label:
+          default: "Bucket Settings"
+        Parameters:
+          - BucketName
+          - Environment
+          - LogBucketName
+      - Label:
+          default: "CORS (Prod only)"
+        Parameters:
+          - AllowedOrigins
+          - AllowedMethods
+          - MaxAge
+      - Label:
+          default: "Lifecycle"
+        Parameters:
+          - TransitionInDays
+          - ExpirationInDays
+      - Label:
+          default: "Tags"
+        Parameters:
+          - Project
+          - Owner
+          - CostCenter
+
+Parameters:
+  BucketName:
+    Type: String
+    Description: Base name of the S3 bucket
+    MinLength: 3
+    MaxLength: 63
+    AllowedPattern: '^[a-z0-9.-]+$'
+
+  Environment:
+    Type: String
+    AllowedValues: [dev, qa, prod]
+    Default: dev
+
+  LogBucketName:
+    Type: String
+    Description: Existing S3 bucket for access logs (required for prod)
+
+  AllowedOrigins:
+    Type: CommaDelimitedList
+    Default: "*"
+
+  AllowedMethods:
+    Type: CommaDelimitedList
+    Default: "GET,PUT,POST,DELETE,HEAD"
+
+  MaxAge:
+    Type: Number
+    Default: 3000
+
+  TransitionInDays:
+    Type: Number
+    Default: 30
+
+  ExpirationInDays:
+    Type: Number
+    Default: 365
+
+  Project:
+    Type: String
+    Default: LZA
+
+  Owner:
+    Type: String
+    Default: CFTeam
+
+  CostCenter:
+    Type: String
+    Default: Saas
+
+Conditions:
+  IsProd: !Equals [!Ref Environment, prod]
+
+Resources:
+
+  ### Main S3 Bucket ###
+  SecureS3Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "${BucketName}-${AWS::AccountId}-${Environment}"
+
+      VersioningConfiguration:
+        Status: Enabled
+
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+      BucketEncryption: !If
+        - IsProd
+        - ServerSideEncryptionConfiguration:
+            - ServerSideEncryptionByDefault:
+                SSEAlgorithm: aws:kms
+        - ServerSideEncryptionConfiguration:
+            - ServerSideEncryptionByDefault:
+                SSEAlgorithm: AES256
+
+      LoggingConfiguration: !If
+        - IsProd
+        - DestinationBucketName: !Ref LogBucketName
+          LogFilePrefix: !Sub "${BucketName}-${Environment}/access-logs/"
+        - !Ref AWS::NoValue
+
+      CorsConfiguration: !If
+        - IsProd
+        - CorsRules:
+            - AllowedHeaders: ["*"]
+              AllowedMethods: !Ref AllowedMethods
+              AllowedOrigins: !Ref AllowedOrigins
+              ExposedHeaders: ["ETag"]
+              MaxAge: !Ref MaxAge
+        - !Ref AWS::NoValue
+
+      LifecycleConfiguration:
+        Rules:
+          - Id: CostOptimization
+            Status: Enabled
+            Transitions:
+              - StorageClass: GLACIER
+                TransitionInDays: !Ref TransitionInDays
+            ExpirationInDays: !Ref ExpirationInDays
+            NoncurrentVersionExpirationInDays: !Ref ExpirationInDays
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
+
+      Tags:
+        - Key: Name
+          Value: !Sub "${BucketName}-${Environment}"
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref Project
+        - Key: Owner
+          Value: !Ref Owner
+        - Key: CostCenter
+          Value: !Ref CostCenter
+
+  ### Bucket Policy – Enforce HTTPS ###
+  SecureBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref SecureS3Bucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: EnforceTLS
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !Sub "${SecureS3Bucket.Arn}"
+              - !Sub "${SecureS3Bucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+
+Outputs:
+  BucketName:
+    Value: !Ref SecureS3Bucket
+  BucketArn:
+    Value: !GetAtt SecureS3Bucket.Arn
+  Environment:
+    Value: !Ref Environment
+  LoggingEnabled:
+    Value: !If [IsProd, "Yes", "No"]
+  EncryptionType:
+    Value: !If [IsProd, "KMS", "AES256"]

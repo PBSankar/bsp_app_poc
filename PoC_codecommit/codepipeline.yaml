@@ -1,0 +1,823 @@
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'CodePipeline for CFT deployment - VPC, EC2, ECS (Fargate) via CodeCommit'
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: bsp-poc
+  Environment:
+    Type: String
+    Default: development
+  RepositoryName:
+    Type: String
+    Default: aws-cloudformation-templates
+  BranchName:
+    Type: String
+    Default: master
+  ApprovalEmail:
+    Type: String
+    Default: bhavanisankar.pendem@trianz.com
+    Description: Email address for manual approval notifications
+  VpcStackName:
+    Type: String
+    Default: poc-vpc-stack
+  Ec2StackName:
+    Type: String
+    Default: poc-ec2-stack
+  EcsStackName:
+    Type: String
+    Default: poc-ecs-stack
+  Ec2KeyPairName:
+    Type: String
+    Default: poc-keypair
+  CwStackName:
+    Type: String
+    Default: poc-cw-stack
+  AlbStackName:
+    Type: String
+    Default: poc-alb-stack
+  EcrStackName:
+    Type: String
+    Default: poc-ecr-stack
+  EksStackName:
+    Type: String
+    Default: poc-eks-stack
+  ProdAlbStackName:
+    Type: String
+    Default: poc-prod-alb-stack
+  AppName:
+    Type: String
+    Default: my-app
+
+# ── S3 Artifact Bucket ────────────────────────────────────────────────────────
+Resources:
+  ArtifactBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub '${ProjectName}-artifacts-${AWS::AccountId}-${AWS::Region}'
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireOldArtifacts
+            Status: Enabled
+            ExpirationInDays: 30
+
+  TemplatesBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub '${ProjectName}-templates-${AWS::AccountId}-${AWS::Region}'
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+# # ── CodeCommit Repository ─────────────────────────────────────────────────────
+#   CodeCommitRepo:
+#     Type: AWS::CodeCommit::Repository
+#     Properties:
+#       RepositoryName: !Sub '${RepositoryName}'
+#       RepositoryDescription: !Sub 'CloudFormation templates for ${ProjectName}'
+#       Tags:
+#         - Key: Environment
+#           Value: !Ref Environment
+#         - Key: Project
+#           Value: !Ref ProjectName
+
+# ── SNS Topic for Approvals ───────────────────────────────────────────────────
+  ApprovalTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub '${ProjectName}-approvals-${AWS::Region}'
+      Subscription:
+        - Protocol: email
+          Endpoint: !Ref ApprovalEmail
+
+# ── IAM Role: CodePipeline ────────────────────────────────────────────────────
+  PipelineRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-codepipeline-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: codepipeline.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: PipelinePolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - codecommit:GetBranch
+                  - codecommit:GetCommit
+                  - codecommit:UploadArchive
+                  - codecommit:GetUploadArchiveStatus
+                  - codecommit:CancelUploadArchive
+                Resource: !Sub 'arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${RepositoryName}'
+              - Effect: Allow
+                Action:
+                  - codebuild:BatchGetBuilds
+                  - codebuild:StartBuild
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:GetBucketVersioning
+                  - s3:ListBucket
+                Resource:
+                  - !GetAtt ArtifactBucket.Arn
+                  - !Sub '${ArtifactBucket.Arn}/*'
+              - Effect: Allow
+                Action:
+                  - sns:Publish
+                Resource: !Ref ApprovalTopic
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource: !GetAtt CodeBuildRole.Arn
+
+# ── IAM Role: CodeBuild ───────────────────────────────────────────────────────
+  CodeBuildRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-codebuild-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: codebuild.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AWSCloudFormationFullAccess
+      Policies:
+        - PolicyName: CodeBuildPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:GetBucketVersioning
+                  - s3:CreateBucket
+                  - s3:ListBucket
+                Resource:
+                  - !GetAtt ArtifactBucket.Arn
+                  - !Sub '${ArtifactBucket.Arn}/*'
+                  - !GetAtt TemplatesBucket.Arn
+                  - !Sub '${TemplatesBucket.Arn}/*'
+              - Effect: Allow
+                Action:
+                  - s3:CreateBucket
+                  - s3:DeleteBucket
+                  - s3:PutBucketPolicy
+                  - s3:DeleteBucketPolicy
+                  - s3:GetBucketPolicy
+                  - s3:PutBucketVersioning
+                  - s3:GetBucketVersioning
+                  - s3:PutBucketLogging
+                  - s3:GetBucketLogging
+                  - s3:PutEncryptionConfiguration
+                  - s3:GetEncryptionConfiguration
+                  - s3:PutLifecycleConfiguration
+                  - s3:GetLifecycleConfiguration
+                  - s3:PutBucketTagging
+                  - s3:GetBucketTagging
+                  - s3:PutBucketPublicAccessBlock
+                  - s3:GetBucketPublicAccessBlock
+                  - s3:ListBucket
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                Resource:
+                  - !Sub 'arn:aws:s3:::${ProjectName}-*'
+                  - !Sub 'arn:aws:s3:::${ProjectName}-*/*'
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - ec2:*
+                  - ecs:*
+                  - autoscaling:*
+                  - application-autoscaling:*
+                  - elasticloadbalancing:*
+                  - logs:*
+                  - cloudwatch:*
+                  - sns:CreateTopic
+                  - sns:DeleteTopic
+                  - sns:GetTopicAttributes
+                  - sns:SetTopicAttributes
+                  - sns:Subscribe
+                  - sns:Unsubscribe
+                  - sns:ListSubscriptionsByTopic
+                  - sns:TagResource
+                  - sns:UntagResource
+                  - sns:ListTagsForResource
+                  - ecr:CreateRepository
+                  - ecr:DeleteRepository
+                  - ecr:DescribeRepositories
+                  - ecr:GetRepositoryPolicy
+                  - ecr:SetRepositoryPolicy
+                  - ecr:DeleteRepositoryPolicy
+                  - ecr:PutLifecyclePolicy
+                  - ecr:GetLifecyclePolicy
+                  - ecr:DeleteLifecyclePolicy
+                  - ecr:TagResource
+                  - ecr:UntagResource
+                  - ecr:ListTagsForResource
+                  - ecr:PutImageScanningConfiguration
+                  - ecr:PutImageTagMutability
+                  - ssm:GetParameters
+                  - ssm:GetParameter
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - iam:CreateRole
+                  - iam:DeleteRole
+                  - iam:AttachRolePolicy
+                  - iam:DetachRolePolicy
+                  - iam:PassRole
+                  - iam:GetRole
+                  - iam:PutRolePolicy
+                  - iam:DeleteRolePolicy
+                  - iam:GetRolePolicy
+                  - iam:ListAttachedRolePolicies
+                  - iam:ListRolePolicies
+                  - iam:CreateInstanceProfile
+                  - iam:DeleteInstanceProfile
+                  - iam:AddRoleToInstanceProfile
+                  - iam:RemoveRoleFromInstanceProfile
+                  - iam:GetInstanceProfile
+                  - iam:TagRole
+                  - iam:UntagRole
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - kms:CreateKey
+                  - kms:DescribeKey
+                  - kms:EnableKeyRotation
+                  - kms:GetKeyPolicy
+                  - kms:GetKeyRotationStatus
+                  - kms:ListAliases
+                  - kms:ListKeys
+                  - kms:PutKeyPolicy
+                  - kms:ScheduleKeyDeletion
+                  - kms:CancelKeyDeletion
+                  - kms:TagResource
+                  - kms:UntagResource
+                  - kms:ListResourceTags
+                  - kms:CreateAlias
+                  - kms:DeleteAlias
+                  - kms:UpdateAlias
+                  - kms:CreateGrant
+                  - kms:Encrypt
+                  - kms:Decrypt
+                  - kms:GenerateDataKey
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - iam:CreateServiceLinkedRole
+                Resource: !Sub 'arn:aws:iam::${AWS::AccountId}:role/aws-service-role/ecs.application-autoscaling.amazonaws.com/*'
+                Condition:
+                  StringLike:
+                    iam:AWSServiceName: ecs.application-autoscaling.amazonaws.com
+              - Effect: Allow
+                Action:
+                  - eks:*
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - iam:CreateServiceLinkedRole
+                Resource: !Sub 'arn:aws:iam::${AWS::AccountId}:role/aws-service-role/eks.amazonaws.com/*'
+                Condition:
+                  StringLike:
+                    iam:AWSServiceName: eks.amazonaws.com
+              - Effect: Allow
+                Action:
+                  - iam:CreateServiceLinkedRole
+                Resource: !Sub 'arn:aws:iam::${AWS::AccountId}:role/aws-service-role/eks-nodegroup.amazonaws.com/*'
+                Condition:
+                  StringLike:
+                    iam:AWSServiceName: eks-nodegroup.amazonaws.com
+              - Effect: Allow
+                Action:
+                  - iam:CreateOpenIDConnectProvider
+                  - iam:DeleteOpenIDConnectProvider
+                  - iam:GetOpenIDConnectProvider
+                  - iam:TagOpenIDConnectProvider
+                  - iam:UntagOpenIDConnectProvider
+                Resource: !Sub 'arn:aws:iam::${AWS::AccountId}:oidc-provider/*'
+
+# ── CodeBuild: Validate ───────────────────────────────────────────────────────
+  ValidateProject:
+    Type: AWS::CodeBuild::Project
+    DependsOn: ValidateLogGroup
+    Properties:
+      Name: !Sub '${ProjectName}-validate'
+      ServiceRole: !GetAtt CodeBuildRole.Arn
+      Artifacts:
+        Type: CODEPIPELINE
+      Environment:
+        Type: LINUX_CONTAINER
+        ComputeType: BUILD_GENERAL1_SMALL
+        Image: aws/codebuild/standard:7.0
+        EnvironmentVariables:
+          - Name: ENVIRONMENT
+            Value: !Ref Environment
+          - Name: AWS_DEFAULT_REGION
+            Value: !Ref AWS::Region
+      Source:
+        Type: CODEPIPELINE
+        BuildSpec: PoC_codecommit/buildspec/validate.yml
+      LogsConfig:
+        CloudWatchLogs:
+          Status: ENABLED
+          GroupName: !Ref ValidateLogGroup
+          StreamName: !Sub '${ProjectName}-validate'
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+
+# ── CloudWatch Log Groups ─────────────────────────────────────────────────────
+  ValidateLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/codebuild/${ProjectName}-validate'
+      RetentionInDays: 90
+
+  ScanLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/codebuild/${ProjectName}-security-scan'
+      RetentionInDays: 90
+
+  PlanLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/codebuild/${ProjectName}-plan'
+      RetentionInDays: 90
+
+  ApplyLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/codebuild/${ProjectName}-apply'
+      RetentionInDays: 90
+
+  DestroyLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/codebuild/${ProjectName}-destroy'
+      RetentionInDays: 90
+
+# ── CloudWatch: Security Scan Alarms ──────────────────────────────────────────
+
+  ScanFailureMetricFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref ScanLogGroup
+      FilterPattern: '{$.SCAN_STATUS = "FAILED"}'
+      MetricTransformations:
+        - MetricName: SecurityScanFailures
+          MetricNamespace: !Sub '${ProjectName}/SecurityScan'
+          MetricValue: '1'
+          DefaultValue: 0
+
+  ScanPassMetricFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref ScanLogGroup
+      FilterPattern: '{$.SCAN_STATUS = "PASSED"}'
+      MetricTransformations:
+        - MetricName: SecurityScanPasses
+          MetricNamespace: !Sub '${ProjectName}/SecurityScan'
+          MetricValue: '1'
+          DefaultValue: 0
+
+  ScanFailureAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${ProjectName}-security-scan-failure'
+      AlarmDescription: 'Security scan stage (cfn-nag / checkov / detect-secrets) reported a FAILED result'
+      Namespace: !Sub '${ProjectName}/SecurityScan'
+      MetricName: SecurityScanFailures
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref ApprovalTopic
+
+# ── CodeBuild: Scan ──────────────────────────────────────────────────────────
+  ScanProject:
+    Type: AWS::CodeBuild::Project
+    DependsOn: ScanLogGroup
+    Properties:
+      Name: !Sub '${ProjectName}-security-scan'
+      ServiceRole: !GetAtt CodeBuildRole.Arn
+      Artifacts:
+        Type: CODEPIPELINE
+      Environment:
+        Type: LINUX_CONTAINER
+        ComputeType: BUILD_GENERAL1_SMALL
+        Image: aws/codebuild/standard:7.0
+        EnvironmentVariables:
+          - Name: ENVIRONMENT
+            Value: !Ref Environment
+          - Name: AWS_DEFAULT_REGION
+            Value: !Ref AWS::Region
+          - Name: CW_NAMESPACE
+            Value: !Sub '${ProjectName}/SecurityScan'
+      Source:
+        Type: CODEPIPELINE
+        BuildSpec: PoC_codecommit/buildspec/scan.yml
+      LogsConfig:
+        CloudWatchLogs:
+          Status: ENABLED
+          GroupName: !Ref ScanLogGroup
+          StreamName: !Sub '${ProjectName}-security-scan'
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+
+# ── CodeBuild: Plan ───────────────────────────────────────────────────────────
+  PlanProject:
+    Type: AWS::CodeBuild::Project
+    DependsOn: PlanLogGroup
+    Properties:
+      Name: !Sub '${ProjectName}-plan'
+      ServiceRole: !GetAtt CodeBuildRole.Arn
+      Artifacts:
+        Type: CODEPIPELINE
+      Environment:
+        Type: LINUX_CONTAINER
+        ComputeType: BUILD_GENERAL1_SMALL
+        Image: aws/codebuild/standard:7.0
+        EnvironmentVariables:
+          - Name: ENVIRONMENT
+            Value: !Ref Environment
+          - Name: TEMPLATES_BUCKET
+            Value: !Ref TemplatesBucket
+          - Name: VPC_STACK_NAME
+            Value: !Ref VpcStackName
+          - Name: EC2_STACK_NAME
+            Value: !Ref Ec2StackName
+          - Name: ECS_STACK_NAME
+            Value: !Ref EcsStackName
+          - Name: CW_STACK_NAME
+            Value: !Ref CwStackName
+          - Name: ALB_STACK_NAME
+            Value: !Ref AlbStackName
+          - Name: ECR_STACK_NAME
+            Value: !Ref EcrStackName
+          - Name: EKS_STACK_NAME
+            Value: !Ref EksStackName
+          - Name: PROD_ALB_STACK_NAME
+            Value: !Ref ProdAlbStackName
+          - Name: APP_NAME
+            Value: !Ref AppName
+          - Name: EC2_KEY_PAIR
+            Value: !Ref Ec2KeyPairName
+          - Name: PROJECT_NAME
+            Value: !Ref ProjectName
+      Source:
+        Type: CODEPIPELINE
+        BuildSpec: PoC_codecommit/buildspec/plan.yml
+      LogsConfig:
+        CloudWatchLogs:
+          Status: ENABLED
+          GroupName: !Ref PlanLogGroup
+          StreamName: !Sub '${ProjectName}-plan'
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+
+# ── CodeBuild: Apply ──────────────────────────────────────────────────────────
+  ApplyProject:
+    Type: AWS::CodeBuild::Project
+    DependsOn: ApplyLogGroup
+    Properties:
+      Name: !Sub '${ProjectName}-apply'
+      ServiceRole: !GetAtt CodeBuildRole.Arn
+      Artifacts:
+        Type: CODEPIPELINE
+      Environment:
+        Type: LINUX_CONTAINER
+        ComputeType: BUILD_GENERAL1_SMALL
+        Image: aws/codebuild/standard:7.0
+        EnvironmentVariables:
+          - Name: ENVIRONMENT
+            Value: !Ref Environment
+          - Name: TEMPLATES_BUCKET
+            Value: !Ref TemplatesBucket
+          - Name: VPC_STACK_NAME
+            Value: !Ref VpcStackName
+          - Name: EC2_STACK_NAME
+            Value: !Ref Ec2StackName
+          - Name: ECS_STACK_NAME
+            Value: !Ref EcsStackName
+          - Name: CW_STACK_NAME
+            Value: !Ref CwStackName
+          - Name: ALB_STACK_NAME
+            Value: !Ref AlbStackName
+          - Name: ECR_STACK_NAME
+            Value: !Ref EcrStackName
+          - Name: EKS_STACK_NAME
+            Value: !Ref EksStackName
+          - Name: PROD_ALB_STACK_NAME
+            Value: !Ref ProdAlbStackName
+          - Name: APP_NAME
+            Value: !Ref AppName
+          - Name: EC2_KEY_PAIR
+            Value: !Ref Ec2KeyPairName
+          - Name: PROJECT_NAME
+            Value: !Ref ProjectName
+      Source:
+        Type: CODEPIPELINE
+        BuildSpec: PoC_codecommit/buildspec/apply.yml
+      LogsConfig:
+        CloudWatchLogs:
+          Status: ENABLED
+          GroupName: !Ref ApplyLogGroup
+          StreamName: !Sub '${ProjectName}-apply'
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+
+# ── CodeBuild: Destroy ────────────────────────────────────────────────────────
+  DestroyProject:
+    Type: AWS::CodeBuild::Project
+    DependsOn: DestroyLogGroup
+    Properties:
+      Name: !Sub '${ProjectName}-destroy'
+      ServiceRole: !GetAtt CodeBuildRole.Arn
+      Artifacts:
+        Type: CODEPIPELINE
+      Environment:
+        Type: LINUX_CONTAINER
+        ComputeType: BUILD_GENERAL1_SMALL
+        Image: aws/codebuild/standard:7.0
+        EnvironmentVariables:
+          - Name: ENVIRONMENT
+            Value: !Ref Environment
+          - Name: VPC_STACK_NAME
+            Value: !Ref VpcStackName
+          - Name: EC2_STACK_NAME
+            Value: !Ref Ec2StackName
+          - Name: ECS_STACK_NAME
+            Value: !Ref EcsStackName
+          - Name: CW_STACK_NAME
+            Value: !Ref CwStackName
+          - Name: ALB_STACK_NAME
+            Value: !Ref AlbStackName
+          - Name: ECR_STACK_NAME
+            Value: !Ref EcrStackName
+          - Name: EKS_STACK_NAME
+            Value: !Ref EksStackName
+          - Name: PROD_ALB_STACK_NAME
+            Value: !Ref ProdAlbStackName
+      Source:
+        Type: CODEPIPELINE
+        BuildSpec: PoC_codecommit/buildspec/destroy.yml
+      LogsConfig:
+        CloudWatchLogs:
+          Status: ENABLED
+          GroupName: !Ref DestroyLogGroup
+          StreamName: !Sub '${ProjectName}-destroy'
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+
+# ── CodePipeline ──────────────────────────────────────────────────────────────
+  Pipeline:
+    Type: AWS::CodePipeline::Pipeline
+    Properties:
+      Name: !Sub '${ProjectName}-cfn-pipeline'
+      RoleArn: !GetAtt PipelineRole.Arn
+      ArtifactStore:
+        Type: S3
+        Location: !Ref ArtifactBucket
+      Stages:
+
+        # Stage 1 — Source (CodeCommit)
+        - Name: Source
+          Actions:
+            - Name: CodeCommitSource
+              ActionTypeId:
+                Category: Source
+                Owner: AWS
+                Provider: CodeCommit
+                Version: '1'
+              Configuration:
+                RepositoryName: !Ref RepositoryName
+                BranchName: !Ref BranchName
+                PollForSourceChanges: false
+              OutputArtifacts:
+                - Name: SourceArtifact
+              RunOrder: 1
+
+        # Stage 2 — Validate
+        - Name: Validate
+          Actions:
+            - Name: ValidateTemplates
+              ActionTypeId:
+                Category: Build
+                Owner: AWS
+                Provider: CodeBuild
+                Version: '1'
+              Configuration:
+                ProjectName: !Ref ValidateProject
+              InputArtifacts:
+                - Name: SourceArtifact
+              OutputArtifacts:
+                - Name: ValidatedArtifact
+              RunOrder: 1
+
+        # Stage 3 — Security Scan (cfn-nag + checkov + secrets)
+        - Name: SecurityScan
+          Actions:
+            - Name: ScanTemplates
+              ActionTypeId:
+                Category: Build
+                Owner: AWS
+                Provider: CodeBuild
+                Version: '1'
+              Configuration:
+                ProjectName: !Ref ScanProject
+              InputArtifacts:
+                - Name: ValidatedArtifact
+              OutputArtifacts:
+                - Name: ScannedArtifact
+              RunOrder: 1
+
+        # Stage 4 — Plan (change-set preview)
+        - Name: Plan
+          Actions:
+            - Name: PlanStacks
+              ActionTypeId:
+                Category: Build
+                Owner: AWS
+                Provider: CodeBuild
+                Version: '1'
+              Configuration:
+                ProjectName: !Ref PlanProject
+              InputArtifacts:
+                - Name: ScannedArtifact
+              OutputArtifacts:
+                - Name: PlanArtifact
+              RunOrder: 1
+
+        # Stage 5 — Approval to Apply
+        - Name: ApprovalToApply
+          Actions:
+            - Name: ReviewAndApprove
+              ActionTypeId:
+                Category: Approval
+                Owner: AWS
+                Provider: Manual
+                Version: '1'
+              Configuration:
+                NotificationArn: !Ref ApprovalTopic
+                CustomData: 'Review the Plan output in CodeBuild logs, then approve to deploy VPC, EC2, and ECS stacks.'
+              RunOrder: 1
+
+        # Stage 6 — Apply
+        - Name: Apply
+          Actions:
+            - Name: DeployStacks
+              ActionTypeId:
+                Category: Build
+                Owner: AWS
+                Provider: CodeBuild
+                Version: '1'
+              Configuration:
+                ProjectName: !Ref ApplyProject
+              InputArtifacts:
+                - Name: PlanArtifact
+              OutputArtifacts:
+                - Name: ApplyArtifact
+              RunOrder: 1
+
+        # Stage 7 — Approval to Destroy
+        - Name: ApprovalToDestroy
+          Actions:
+            - Name: ApproveDestroy
+              ActionTypeId:
+                Category: Approval
+                Owner: AWS
+                Provider: Manual
+                Version: '1'
+              Configuration:
+                NotificationArn: !Ref ApprovalTopic
+                CustomData: 'WARNING: Approving this will DELETE all stacks (ECS → EC2 → VPC). Only approve if intentional.'
+              RunOrder: 1
+
+        # Stage 8 — Destroy
+        - Name: Destroy
+          Actions:
+            - Name: DestroyStacks
+              ActionTypeId:
+                Category: Build
+                Owner: AWS
+                Provider: CodeBuild
+                Version: '1'
+              Configuration:
+                ProjectName: !Ref DestroyProject
+              InputArtifacts:
+                - Name: ApplyArtifact
+              RunOrder: 1
+
+# ── EventBridge rule: trigger pipeline on CodeCommit push ────────────────────
+  PipelineTriggerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-pipeline-trigger-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: StartPipeline
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: codepipeline:StartPipelineExecution
+                Resource: !Sub 'arn:aws:codepipeline:${AWS::Region}:${AWS::AccountId}:${Pipeline}'
+
+  PipelineTriggerRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Sub '${ProjectName}-codecommit-trigger'
+      EventPattern:
+        source:
+          - aws.codecommit
+        detail-type:
+          - CodeCommit Repository State Change
+        resources:
+          - !Sub 'arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${RepositoryName}'
+        detail:
+          event:
+            - referenceCreated
+            - referenceUpdated
+          referenceType:
+            - branch
+          referenceName:
+            - !Ref BranchName
+      Targets:
+        - Arn: !Sub 'arn:aws:codepipeline:${AWS::Region}:${AWS::AccountId}:${Pipeline}'
+          Id: CodePipelineTarget
+          RoleArn: !GetAtt PipelineTriggerRole.Arn
+
+# ── Outputs ───────────────────────────────────────────────────────────────────
+Outputs:
+  PipelineUrl:
+    Description: CodePipeline console URL
+    Value: !Sub 'https://${AWS::Region}.console.aws.amazon.com/codesuite/codepipeline/pipelines/${Pipeline}/view'
+  CodeCommitCloneUrl:
+    Description: CodeCommit HTTPS clone URL
+    Value: !Sub 'https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${RepositoryName}'
+  ArtifactBucketName:
+    Description: S3 bucket for pipeline artifacts
+    Value: !Ref ArtifactBucket
+  TemplatesBucketName:
+    Description: S3 bucket for CFN templates
+    Value: !Ref TemplatesBucket
+  ValidateLogGroupName:
+    Description: CloudWatch Log Group for validate builds
+    Value: !Ref ValidateLogGroup
+  ScanLogGroupName:
+    Description: CloudWatch Log Group for security scan builds
+    Value: !Ref ScanLogGroup
+  PlanLogGroupName:
+    Description: CloudWatch Log Group for plan builds
+    Value: !Ref PlanLogGroup
+  ApplyLogGroupName:
+    Description: CloudWatch Log Group for apply builds
+    Value: !Ref ApplyLogGroup
+  DestroyLogGroupName:
+    Description: CloudWatch Log Group for destroy builds
+    Value: !Ref DestroyLogGroup
+  ScanFailureAlarmName:
+    Description: CloudWatch Alarm that fires on security scan failures
+    Value: !Ref ScanFailureAlarm

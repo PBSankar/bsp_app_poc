@@ -1,0 +1,174 @@
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Production-ready EFS file system with encryption and backup'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: production
+  VPCStackName:
+    Type: String
+    Description: VPC stack name for imports
+  PerformanceMode:
+    Type: String
+    Default: generalPurpose
+    AllowedValues: [generalPurpose, maxIO]
+  ThroughputMode:
+    Type: String
+    Default: bursting
+    AllowedValues: [bursting, provisioned, elastic]
+  ProvisionedThroughput:
+    Type: Number
+    Default: 0
+    Description: Required if ThroughputMode is provisioned (MiB/s)
+  LifecyclePolicy:
+    Type: String
+    Default: AFTER_30_DAYS
+    AllowedValues: [AFTER_7_DAYS, AFTER_14_DAYS, AFTER_30_DAYS, AFTER_60_DAYS, AFTER_90_DAYS]
+  EnableBackup:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+  ProjectName:
+    Type: String
+    Default: MyProject
+  Owner:
+    Type: String
+    Default: DevOps
+
+Conditions:
+  UseProvisionedThroughput: !Equals [!Ref ThroughputMode, 'provisioned']
+  EnableBackupCondition: !Equals [!Ref EnableBackup, 'true']
+
+Resources:
+  KMSKey:
+    Type: AWS::KMS::Key
+    Properties:
+      Description: KMS key for EFS encryption
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: Enable IAM User Permissions
+            Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root'
+            Action: 'kms:*'
+            Resource: '*'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-efs-key'
+        - Key: Environment
+          Value: !Ref Environment
+
+  KMSKeyAlias:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName: !Sub 'alias/${ProjectName}-${Environment}-efs'
+      TargetKeyId: !Ref KMSKey
+
+  EFSSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group for EFS
+      VpcId:
+        Fn::ImportValue: !Sub '${VPCStackName}-VPCId'
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 2049
+          ToPort: 2049
+          CidrIp: 10.0.0.0/16
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-efs-sg'
+        - Key: Environment
+          Value: !Ref Environment
+
+  FileSystem:
+    Type: AWS::EFS::FileSystem
+    Properties:
+      Encrypted: true
+      KmsKeyId: !Ref KMSKey
+      PerformanceMode: !Ref PerformanceMode
+      ThroughputMode: !Ref ThroughputMode
+      ProvisionedThroughputInMibps: !If [UseProvisionedThroughput, !Ref ProvisionedThroughput, !Ref AWS::NoValue]
+      LifecyclePolicies:
+        - TransitionToIA: !Ref LifecyclePolicy
+        - TransitionToPrimaryStorageClass: AFTER_1_ACCESS
+      BackupPolicy:
+        Status: !If [EnableBackupCondition, ENABLED, DISABLED]
+      FileSystemPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: '*'
+            Resource: !GetAtt FileSystem.Arn
+            Condition:
+              Bool:
+                'aws:SecureTransport': false
+      FileSystemTags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-efs'
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Owner
+          Value: !Ref Owner
+
+  MountTarget1:
+    Type: AWS::EFS::MountTarget
+    Properties:
+      FileSystemId: !Ref FileSystem
+      SubnetId:
+        Fn::ImportValue: !Sub '${VPCStackName}-PrivateSubnet1'
+      SecurityGroups:
+        - !Ref EFSSecurityGroup
+
+  MountTarget2:
+    Type: AWS::EFS::MountTarget
+    Properties:
+      FileSystemId: !Ref FileSystem
+      SubnetId:
+        Fn::ImportValue: !Sub '${VPCStackName}-PrivateSubnet2'
+      SecurityGroups:
+        - !Ref EFSSecurityGroup
+
+  AccessPoint:
+    Type: AWS::EFS::AccessPoint
+    Properties:
+      FileSystemId: !Ref FileSystem
+      PosixUser:
+        Uid: '1000'
+        Gid: '1000'
+      RootDirectory:
+        CreationInfo:
+          OwnerUid: '1000'
+          OwnerGid: '1000'
+          Permissions: '755'
+        Path: /data
+      AccessPointTags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-access-point'
+        - Key: Environment
+          Value: !Ref Environment
+
+Outputs:
+  FileSystemId:
+    Description: EFS file system ID
+    Value: !Ref FileSystem
+    Export:
+      Name: !Sub '${AWS::StackName}-FileSystemId'
+  FileSystemArn:
+    Description: EFS file system ARN
+    Value: !GetAtt FileSystem.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-FileSystemArn'
+  AccessPointId:
+    Description: EFS access point ID
+    Value: !Ref AccessPoint
+    Export:
+      Name: !Sub '${AWS::StackName}-AccessPointId'
+  SecurityGroupId:
+    Description: EFS security group ID
+    Value: !Ref EFSSecurityGroup
+    Export:
+      Name: !Sub '${AWS::StackName}-SecurityGroup'

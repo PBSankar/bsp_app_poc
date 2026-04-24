@@ -1,0 +1,243 @@
+---
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Production-ready KMS keys with rotation and policies'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: production
+  EnableKeyRotation:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+  KeyAdministratorArn:
+    Type: String
+    Description: IAM user/role ARN for key administration
+    Default: ''
+  ProjectName:
+    Type: String
+    Default: MyProject
+  Owner:
+    Type: String
+    Default: DevOps
+
+Conditions:
+  HasKeyAdministrator: !Not [!Equals [!Ref KeyAdministratorArn, '']]
+
+Resources:
+  GeneralPurposeKey:
+    Type: AWS::KMS::Key
+    Properties:
+      Description: !Sub 'General purpose KMS key for ${ProjectName}-${Environment}'
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: Enable IAM User Permissions
+            Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root'
+            Action: 'kms:*'
+            Resource: '*'
+          - !If
+            - HasKeyAdministrator
+            - Sid: Allow Key Administrators
+              Effect: Allow
+              Principal:
+                AWS: !Ref KeyAdministratorArn
+              Action:
+                - 'kms:Create*'
+                - 'kms:Describe*'
+                - 'kms:Enable*'
+                - 'kms:List*'
+                - 'kms:Put*'
+                - 'kms:Update*'
+                - 'kms:Revoke*'
+                - 'kms:Disable*'
+                - 'kms:Get*'
+                - 'kms:Delete*'
+                - 'kms:ScheduleKeyDeletion'
+                - 'kms:CancelKeyDeletion'
+              Resource: '*'
+            - !Ref AWS::NoValue
+          - Sid: Allow Use of Key
+            Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root'
+            Action:
+              - 'kms:Encrypt'
+              - 'kms:Decrypt'
+              - 'kms:ReEncrypt*'
+              - 'kms:GenerateDataKey*'
+              - 'kms:DescribeKey'
+            Resource: '*'
+          - Sid: Allow Attachment of Persistent Resources
+            Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root'
+            Action:
+              - 'kms:CreateGrant'
+              - 'kms:ListGrants'
+              - 'kms:RevokeGrant'
+            Resource: '*'
+            Condition:
+              Bool:
+                'kms:GrantIsForAWSResource': true
+      EnableKeyRotation: !Ref EnableKeyRotation
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-general-key'
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Owner
+          Value: !Ref Owner
+
+  GeneralPurposeKeyAlias:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName: !Sub 'alias/${ProjectName}/${Environment}/general'
+      TargetKeyId: !Ref GeneralPurposeKey
+
+  DatabaseKey:
+    Type: AWS::KMS::Key
+    Properties:
+      Description: !Sub 'Database encryption key for ${ProjectName}-${Environment}'
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: Enable IAM User Permissions
+            Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root'
+            Action: 'kms:*'
+            Resource: '*'
+          - Sid: Allow RDS to use the key
+            Effect: Allow
+            Principal:
+              Service: rds.amazonaws.com
+            Action:
+              - 'kms:Decrypt'
+              - 'kms:GenerateDataKey'
+              - 'kms:CreateGrant'
+            Resource: '*'
+      EnableKeyRotation: !Ref EnableKeyRotation
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-database-key'
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Owner
+          Value: !Ref Owner
+
+  DatabaseKeyAlias:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName: !Sub 'alias/${ProjectName}/${Environment}/database'
+      TargetKeyId: !Ref DatabaseKey
+
+  StorageKey:
+    Type: AWS::KMS::Key
+    Properties:
+      Description: !Sub 'Storage encryption key for ${ProjectName}-${Environment}'
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: Enable IAM User Permissions
+            Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root'
+            Action: 'kms:*'
+            Resource: '*'
+          - Sid: Allow S3 to use the key
+            Effect: Allow
+            Principal:
+              Service: s3.amazonaws.com
+            Action:
+              - 'kms:Decrypt'
+              - 'kms:GenerateDataKey'
+            Resource: '*'
+          - Sid: Allow EBS to use the key
+            Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action:
+              - 'kms:Decrypt'
+              - 'kms:GenerateDataKey'
+              - 'kms:CreateGrant'
+            Resource: '*'
+      EnableKeyRotation: !Ref EnableKeyRotation
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-storage-key'
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Owner
+          Value: !Ref Owner
+
+  StorageKeyAlias:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName: !Sub 'alias/${ProjectName}/${Environment}/storage'
+      TargetKeyId: !Ref StorageKey
+
+  SecretsKey:
+    Type: AWS::KMS::Key
+    Properties:
+      Description: !Sub 'Secrets encryption key for ${ProjectName}-${Environment}'
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: Enable IAM User Permissions
+            Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root'
+            Action: 'kms:*'
+            Resource: '*'
+          - Sid: Allow Secrets Manager to use the key
+            Effect: Allow
+            Principal:
+              Service: secretsmanager.amazonaws.com
+            Action:
+              - 'kms:Decrypt'
+              - 'kms:GenerateDataKey'
+            Resource: '*'
+      EnableKeyRotation: !Ref EnableKeyRotation
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-secrets-key'
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Owner
+          Value: !Ref Owner
+
+  SecretsKeyAlias:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName: !Sub 'alias/${ProjectName}/${Environment}/secrets'
+      TargetKeyId: !Ref SecretsKey
+
+Outputs:
+  GeneralPurposeKeyId:
+    Description: General purpose KMS key ID
+    Value: !Ref GeneralPurposeKey
+    Export:
+      Name: !Sub '${AWS::StackName}-GeneralKey'
+  GeneralPurposeKeyArn:
+    Description: General purpose KMS key ARN
+    Value: !GetAtt GeneralPurposeKey.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-GeneralKeyArn'
+  DatabaseKeyId:
+    Description: Database KMS key ID
+    Value: !Ref DatabaseKey
+    Export:
+      Name: !Sub '${AWS::StackName}-DatabaseKey'
+  StorageKeyId:
+    Description: Storage KMS key ID
+    Value: !Ref StorageKey
+    Export:
+      Name: !Sub '${AWS::StackName}-StorageKey'
+  SecretsKeyId:
+    Description: Secrets KMS key ID
+    Value: !Ref SecretsKey
+    Export:
+      Name: !Sub '${AWS::StackName}-SecretsKey'
